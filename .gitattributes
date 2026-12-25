@@ -1,0 +1,17 @@
+* text=auto
+*.rs text eol=lf
+*.slint text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.ps1 text eol=lf
+*.nsi text eol=lf
+*.svg text eol=lf
+*.ico binary
+*.png binary
+*.ttf binary
+
+# Keep upstream license texts byte-for-byte, including published whitespace.
+LICENSE -text -whitespace
+ui/assets/fonts/OFL.txt -text -whitespace
+ui/assets/icons/LICENSE-Lucide-Feather.txt -text -whitespace

@@ -1,0 +1,45 @@
+# Rust build and installer output
+/target/
+/artifacts/
+/dist/
+/node_modules/
+*.pdb
+*.exe
+*.dll
+*.msix
+*.msi
+*.zip
+*.7z
+*.bundle
+logs/
+*.log
+# Personal credentials, local settings, fixtures, backups
+.env
+.env.*
+*.key
+*.key.pub
+*.pem
+*.pfx
+*.p12
+*.cer
+*.crt
+*.secrets
+credentials*
+settings.json
+settings.json.*
+pinned_apps.json
+taskbar_hidden.flag
+*.lock.tmp
+rollback*/
+*fixture*/
+qa-*
+# IDE and agent workspace metadata
+.vscode/
+.idea/
+.agents/
+.codegraph/
+.playwright-mcp/
+.winapp/
+.DS_Store
+*.suo
+*.user

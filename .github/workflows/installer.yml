@@ -1,0 +1,35 @@
+name: Local installer candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: . -> target
+      - run: cargo test --workspace --release --locked -- --test-threads=1
+      - run: choco install nsis --no-progress -y
+      - name: Build unsigned installer candidate (no notification identity)
+        shell: pwsh
+        run: ./scripts/build-slint-installer.ps1
+      - name: Disposable runner installer smoke
+        shell: pwsh
+        env:
+          ETHRA_RUNNER_KIND: ${{ runner.environment }}
+        run: ./scripts/test-slint-installer.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ethra-local-windows-x64-unsigned
+          path: |
+            artifacts/Ethra_*_x64-setup.exe
+            artifacts/Ethra_*_x64-setup.exe.sha256
+          if-no-files-found: error
+          retention-days: 30

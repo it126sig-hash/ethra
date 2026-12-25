@@ -1,0 +1,275 @@
+import { EdgeSurface } from "edge_surface.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+
+export struct MixerTileRow {
+    pid: int,
+    name: string,
+    initial: string,
+    volume: float,
+    is-muted: bool,
+    icon: image,
+    has-icon: bool,
+}
+
+export component ControlsOsdPanel inherits Rectangle {
+    in property <bool> open: false;
+    in property <bool> volume-enabled: true;
+    in property <bool> brightness-enabled: true;
+    in property <float> volume: 0.5;
+    in property <bool> is-muted: false;
+    in property <int> brightness: 50;
+    in property <bool> mixer-expanded: false;
+    in property <[MixerTileRow]> mixer-rows: [];
+    in property <length> container-width: 1920px;
+    in property <length> container-height: 1080px;
+
+    callback volume-changed(float);
+    callback brightness-changed(int);
+    callback toggle-mixer();
+    callback app-volume-changed(int, float);
+    callback app-mute-toggled(int);
+
+    property <int> col-count: mixer-rows.length == 0 ? 2 : min(mixer-rows.length, 4);
+    property <length> mixer-width: mixer-expanded ? (16px + col-count * 44px + (col-count - 1) * 4px) : 0px;
+    property <length> base-width: (volume-enabled && brightness-enabled) ? 76px : 42px;
+
+    width: base-width + mixer-width;
+    height: 196px;
+    x: open ? container-width - self.width : container-width;
+    y: (container-height - self.height) / 2;
+    opacity: open ? 1.0 : 0.0;
+    visible: (open || self.opacity > 0.01) && (volume-enabled || brightness-enabled);
+
+    animate x { duration: 220ms; easing: cubic-bezier(0.32, 0.72, 0, 1); }
+    animate width { duration: 220ms; easing: cubic-bezier(0.32, 0.72, 0, 1); }
+    animate opacity { duration: 180ms; easing: ease-out; }
+
+    background: transparent;
+    EdgeSurface { width: parent.width; height: parent.height; position: "right"; radius: 20px; }
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-top-left-radius: 20px;
+        border-bottom-left-radius: 20px;
+        clip: true;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        // Per-App Volume Mixer panel
+        if mixer-expanded: Rectangle {
+            width: mixer-width - 8px;
+            clip: true;
+
+            if mixer-rows.length == 0: Text {
+                text: "No audio apps";
+                color: EthraTheme.text-muted;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+
+            if mixer-rows.length > 0: HorizontalLayout {
+                spacing: 4px;
+                for tile[idx] in mixer-rows: VerticalLayout {
+                    width: 44px;
+                    spacing: 6px;
+
+                    // Vertical app volume bar
+                    Rectangle {
+                        vertical-stretch: 1;
+                        width: 24px;
+                        x: (parent.width - self.width) / 2;
+                        border-radius: 12px;
+                        background: EthraTheme.group-bg;
+                        clip: true;
+
+                        Rectangle {
+                            width: parent.width;
+                            height: parent.height * (tile.is-muted ? 0.0 : clamp(tile.volume, 0.0, 1.0));
+                            y: parent.height - self.height;
+                            border-radius: 12px;
+                            background: EthraTheme.accent;
+
+                            animate height { duration: 80ms; }
+                        }
+
+                        app-bar-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            moved => {
+                                if (self.pressed) {
+                                    root.app-volume-changed(tile.pid, clamp(1.0 - (self.mouse-y / self.height), 0.0, 1.0));
+                                }
+                            }
+                            clicked => {
+                                root.app-volume-changed(tile.pid, clamp(1.0 - (self.mouse-y / self.height), 0.0, 1.0));
+                            }
+                        }
+                    }
+
+                    // App icon / mute toggle button
+                    Rectangle {
+                        height: 30px;
+                        width: 30px;
+                        x: (parent.width - self.width) / 2;
+                        border-radius: 10px;
+                        background: tile.is-muted ? #ff453a30 : EthraTheme.group-bg;
+
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.app-mute-toggled(tile.pid); }
+                        }
+
+                        if tile.has-icon: Image {
+                            width: 18px;
+                            height: 18px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                            source: tile.icon;
+                            opacity: tile.is-muted ? 0.45 : 1.0;
+                        }
+
+                        if !tile.has-icon: Text {
+                            text: tile.initial;
+                            color: EthraTheme.text-primary;
+                            font-size: 12px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Master Volume column
+        if volume-enabled: VerticalLayout {
+            width: 30px;
+            spacing: 8px;
+
+            Rectangle {
+                vertical-stretch: 1;
+                width: 24px;
+                x: (parent.width - self.width) / 2;
+                border-radius: 12px;
+                background: EthraTheme.group-bg;
+                clip: true;
+
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height * (is-muted ? 0.0 : clamp(volume, 0.0, 1.0));
+                    y: parent.height - self.height;
+                    border-radius: 12px;
+                    background: EthraTheme.text-primary;
+
+                    animate height { duration: 80ms; }
+                }
+
+                vol-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    moved => {
+                        if (self.pressed) {
+                            root.volume-changed(clamp(1.0 - (self.mouse-y / self.height), 0.0, 1.0));
+                        }
+                    }
+                    clicked => {
+                        root.volume-changed(clamp(1.0 - (self.mouse-y / self.height), 0.0, 1.0));
+                    }
+                    scroll-event(ev) => {
+                        if (ev.delta-y > 0px) {
+                            root.volume-changed(clamp(root.volume + 0.03, 0.0, 1.0));
+                        } else if (ev.delta-y < 0px) {
+                            root.volume-changed(clamp(root.volume - 0.03, 0.0, 1.0));
+                        }
+                        accept
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 30px;
+                width: 30px;
+                border-radius: 10px;
+                background: mixer-expanded ? EthraTheme.accent : EthraTheme.group-bg;
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-mixer(); }
+                }
+
+                Text {
+                    text: is-muted ? "0%" : Math.round(volume * 100) + "%";
+                    color: mixer-expanded ? #ffffff : EthraTheme.text-primary;
+                    font-size: 9px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Brightness column
+        if brightness-enabled: VerticalLayout {
+            width: 30px;
+            spacing: 8px;
+
+            Rectangle {
+                vertical-stretch: 1;
+                width: 24px;
+                x: (parent.width - self.width) / 2;
+                border-radius: 12px;
+                background: EthraTheme.group-bg;
+                clip: true;
+
+                Rectangle {
+                    width: parent.width;
+                    height: parent.height * (clamp(brightness, 0, 100) / 100.0);
+                    y: parent.height - self.height;
+                    border-radius: 12px;
+                    background: #ffd60a;
+
+                    animate height { duration: 80ms; }
+                }
+
+                bright-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    moved => {
+                        if (self.pressed) {
+                            root.brightness-changed(Math.round(clamp(1.0 - (self.mouse-y / self.height), 0.0, 1.0) * 100));
+                        }
+                    }
+                    clicked => {
+                        root.brightness-changed(Math.round(clamp(1.0 - (self.mouse-y / self.height), 0.0, 1.0) * 100));
+                    }
+                    scroll-event(ev) => {
+                        if (ev.delta-y > 0px) {
+                            root.brightness-changed(clamp(root.brightness + 4, 0, 100));
+                        } else if (ev.delta-y < 0px) {
+                            root.brightness-changed(clamp(root.brightness - 4, 0, 100));
+                        }
+                        accept
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 30px;
+                width: 30px;
+                border-radius: 10px;
+                background: EthraTheme.group-bg;
+
+                Text {
+                    text: brightness + "%";
+                    color: EthraTheme.text-primary;
+                    font-size: 9px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+    }
+}

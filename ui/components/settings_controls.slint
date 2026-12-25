@@ -1,0 +1,259 @@
+import { EthraTheme } from "../theme/tokens.slint";
+import { ComboBox, LineEdit, Slider } from "std-widgets.slint";
+
+export component SettingsSectionTitle inherits Rectangle {
+    in property <string> title;
+    height: 30px;
+    background: transparent;
+
+    Text {
+        x: 12px;
+        y: 0px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.title;
+        color: EthraTheme.text-muted;
+        font-size: 11px * EthraTheme.scale;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
+
+export component SettingsToggleRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in-out property <bool> checked;
+    callback toggled();
+
+    height: root.description == "" ? 44px : 58px;
+    min-width: 0px;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 12px;
+
+        VerticalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.label;
+                color: EthraTheme.text-primary;
+                font-size: 14px * EthraTheme.scale;
+                vertical-alignment: center;
+            }
+
+            if root.description != "": Text {
+                text: root.description;
+                wrap: word-wrap;
+                color: EthraTheme.text-muted;
+                font-size: 11px * EthraTheme.scale;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            width: 42px;
+            height: root.height;
+            background: transparent;
+
+            toggle-track := Rectangle {
+                accessible-role: checkbox;
+                accessible-label: root.label;
+                accessible-checked: root.checked;
+                accessible-action-default => { root.checked = !root.checked; root.toggled(); }
+                y: (parent.height - 24px) / 2;
+                width: 42px;
+                height: 24px;
+                border-radius: 12px;
+                background: root.checked ? EthraTheme.accent : EthraTheme.settings-control-bg;
+                border-width: 1px;
+                border-color: root.checked ? EthraTheme.accent : EthraTheme.settings-control-border;
+
+                Rectangle {
+                    x: root.checked ? 20px : 3px;
+                    y: 3px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: 8px;
+                    background: #ffffffff;
+                }
+
+                TouchArea {
+                    clicked => {
+                        root.checked = !root.checked;
+                        root.toggled();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component SettingsSliderRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in-out property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <int> decimals: 0;
+    callback value-changed(float);
+
+    height: description == "" ? 68px : 84px;
+    min-width: 0px;
+    background: transparent;
+
+    VerticalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            VerticalLayout {
+                min-width: 0px;
+                preferred-width: 0px;
+                horizontal-stretch: 1;
+                spacing: 2px;
+
+                Text {
+                    text: root.label;
+                    color: EthraTheme.text-primary;
+                    font-size: 14px * EthraTheme.scale;
+                }
+
+                if root.description != "": Text {
+                    text: root.description;
+                wrap: word-wrap;
+                    color: EthraTheme.text-muted;
+                    font-size: 11px * EthraTheme.scale;
+                }
+            }
+
+            Text {
+                text: root.decimals == 0 ? round(root.value) + "" : round(root.value * 100) / 100 + "";
+                color: EthraTheme.text-secondary;
+                font-size: 12px * EthraTheme.scale;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+
+        value-slider := Slider {
+            accessible-label: root.label;
+            min-width: 0px;
+            height: 24px;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            step: root.step;
+            value <=> root.value;
+            changed(v) => { root.value = v; root.value-changed(v); }
+            released(v) => { root.value-changed(v); }
+        }
+    }
+}
+
+export component SettingsSelectRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <[string]> options;
+    in-out property <int> selected-index;
+    callback selection-changed(int);
+
+    height: description == "" ? 48px : 70px;
+    min-width: 0px;
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 12px;
+
+        VerticalLayout {
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.label;
+                color: EthraTheme.text-primary;
+                font-size: 14px * EthraTheme.scale;
+            }
+
+            if root.description != "": Text {
+                text: root.description;
+                wrap: word-wrap;
+                color: EthraTheme.text-muted;
+                font-size: 11px * EthraTheme.scale;
+            }
+        }
+
+        Rectangle {
+            width: min(168px, root.width * 0.44);
+            height: root.height;
+            value-combo := ComboBox {
+                accessible-label: root.label;
+                width: parent.width;
+                height: 32px;
+                y: (parent.height - self.height) / 2;
+                model: root.options;
+                current-index <=> root.selected-index;
+                selected(value) => { root.selection-changed(root.selected-index); }
+            }
+        }
+    }
+}
+
+export component SettingsTextRow inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <string> placeholder;
+    in-out property <string> value;
+    callback value-accepted(string);
+
+    height: description == "" ? 64px : 84px;
+    min-width: 0px;
+    background: transparent;
+
+    VerticalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        padding-top: 7px;
+        padding-bottom: 7px;
+        spacing: 5px;
+
+        VerticalLayout {
+            spacing: 2px;
+
+            Text {
+                text: root.label;
+                color: EthraTheme.text-primary;
+                font-size: 14px * EthraTheme.scale;
+            }
+
+            if root.description != "": Text {
+                text: root.description;
+                wrap: word-wrap;
+                color: EthraTheme.text-muted;
+                font-size: 11px * EthraTheme.scale;
+            }
+        }
+
+        LineEdit {
+            text <=> root.value;
+            placeholder-text: root.placeholder;
+            accepted(text) => { root.value-accepted(text); }
+        }
+    }
+}

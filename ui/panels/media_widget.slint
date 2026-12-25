@@ -1,0 +1,443 @@
+import { ScrollView } from "std-widgets.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+
+export struct MediaSourceEntry {
+    id: string,
+    app-name: string,
+    title: string,
+    artist: string,
+    is-playing: bool,
+    is-selected: bool,
+}
+
+export component MediaWidget inherits Rectangle {
+    in property <bool> has-media;
+    in property <image> artwork;
+    in property <string> title;
+    in property <string> artist;
+    in property <string> source-name;
+    in property <[MediaSourceEntry]> sources;
+    in property <string> position-label;
+    in property <string> duration-label;
+    in property <bool> is-playing;
+    in property <bool> seek-enabled;
+    in-out property <float> seek-fraction;
+    in property <[float]> visualizer-levels;
+
+    callback play-pause();
+    callback previous();
+    callback next();
+    callback seek(float);
+    callback select-source(string);
+
+    background: transparent;
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        padding-top: 2px;
+        padding-bottom: 2px;
+        spacing: 14px;
+
+        // Left Column: Vinyl Disc + Mini Visualizer
+        VerticalLayout {
+            width: 102px;
+            alignment: center;
+            spacing: 7px;
+
+            HorizontalLayout {
+                alignment: center;
+
+                Rectangle {
+                    width: 96px;
+                    height: 96px;
+                    border-radius: 48px;
+                    background: #141318;
+                    border-width: 1px;
+                    border-color: #ffffff1f;
+                    drop-shadow-blur: 10px;
+                    drop-shadow-offset-y: 3px;
+                    drop-shadow-color: #00000088;
+
+                    // Subtle concentric vinyl groove rings
+                    Rectangle {
+                        x: 6px;
+                        y: 6px;
+                        width: 84px;
+                        height: 84px;
+                        border-radius: 42px;
+                        background: transparent;
+                        border-width: 1px;
+                        border-color: #ffffff0e;
+                    }
+
+                    Rectangle {
+                        x: 13px;
+                        y: 13px;
+                        width: 70px;
+                        height: 70px;
+                        border-radius: 35px;
+                        background: transparent;
+                        border-width: 1px;
+                        border-color: #ffffff0a;
+                    }
+
+                    Rectangle {
+                        x: 20px;
+                        y: 20px;
+                        width: 56px;
+                        height: 56px;
+                        border-radius: 28px;
+                        background: transparent;
+                        border-width: 1px;
+                        border-color: #ffffff0e;
+                    }
+
+                    // Center label / circular artwork
+                    Rectangle {
+                        x: 25px;
+                        y: 25px;
+                        width: 46px;
+                        height: 46px;
+                        border-radius: 23px;
+                        clip: true;
+                        background: EthraTheme.accent-soft;
+                        border-width: 1.5px;
+                        border-color: #ffffff29;
+
+                        if root.artwork.width > 0: Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.artwork;
+                            image-fit: cover;
+                        }
+
+                        if root.artwork.width <= 0: Image {
+                            x: 12px;
+                            y: 12px;
+                            width: 22px;
+                            height: 22px;
+                            source: @image-url("../assets/icons/disc.svg");
+                            colorize: EthraTheme.accent;
+                        }
+                    }
+
+                    // Small center spindle hole
+                    Rectangle {
+                        x: 43px;
+                        y: 43px;
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 5px;
+                        background: EthraTheme.notch-bg;
+                        border-width: 1px;
+                        border-color: #ffffff66;
+                    }
+                }
+            }
+
+            if root.visualizer-levels.length > 0: HorizontalLayout {
+                height: 12px;
+                alignment: center;
+                spacing: 3px;
+
+                for level in root.visualizer-levels: Rectangle {
+                    width: 4px;
+                    height: 12px;
+                    background: transparent;
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height - (2px + 10px * clamp(level, 0.0, 1.0));
+                        width: 4px;
+                        height: 2px + 10px * clamp(level, 0.0, 1.0);
+                        border-radius: 2px;
+                        background: root.is-playing ? EthraTheme.accent : EthraTheme.text-muted;
+                        opacity: root.is-playing ? 0.92 : 0.35;
+                        animate height { duration: 120ms; }
+                    }
+                }
+            }
+        }
+
+        // Right Column: Track Meta, Sources, Seek Bar & Playback Controls
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 6px;
+
+            VerticalLayout {
+                spacing: 2px;
+
+                Text {
+                    text: root.has-media ? root.title : "No active media";
+                    color: EthraTheme.text-primary;
+                    font-family: "Syne";
+                    font-size: 13.5px;
+                    font-weight: 700;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: root.has-media
+                        ? (root.artist != "" ? root.artist : "Unknown artist")
+                        : "Start playback in any app";
+                    color: EthraTheme.text-secondary;
+                    font-size: 11px;
+                    overflow: elide;
+                }
+
+                if root.sources.length == 0 && root.source-name != "": Text {
+                    text: root.source-name;
+                    color: EthraTheme.text-muted;
+                    font-size: 9.5px;
+                    overflow: elide;
+                }
+            }
+
+            if root.sources.length > 0: sources-container := Rectangle {
+                height: 24px;
+                background: transparent;
+
+                property <length> content-total-width: root.sources.length * 90px + max(0, root.sources.length - 1) * 5px;
+                property <bool> is-scrollable: self.content-total-width > self.width;
+
+                TouchArea {
+                    scroll-event(ev) => {
+                        if (sources-container.is-scrollable) {
+                            sources-scroll.content-x = max(
+                                sources-container.width - sources-container.content-total-width,
+                                min(
+                                    0px,
+                                    sources-scroll.content-x + (abs(ev.delta-x) >= abs(ev.delta-y) ? ev.delta-x : ev.delta-y)
+                                )
+                            );
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+
+                sources-scroll := ScrollView {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    content-width: max(sources-container.width, sources-container.content-total-width);
+                    content-height: 24px;
+                    horizontal-scrollbar-policy: always-off;
+                    vertical-scrollbar-policy: always-off;
+
+                    HorizontalLayout {
+                        width: max(sources-container.width, sources-container.content-total-width);
+                        height: 24px;
+                        spacing: 5px;
+                        alignment: start;
+
+                        for source in root.sources: Rectangle {
+                            width: 90px;
+                            height: 22px;
+                            border-radius: 11px;
+                            background: source.is-selected
+                                ? EthraTheme.accent-soft
+                                : (source-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg);
+                            border-width: 1px;
+                            border-color: source.is-selected
+                                ? EthraTheme.item-selected-border
+                                : EthraTheme.surface-border;
+                            animate background { duration: 120ms; }
+
+                            HorizontalLayout {
+                                padding-left: 7px;
+                                padding-right: 7px;
+                                spacing: 5px;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 5px;
+                                        height: 5px;
+                                        border-radius: 2.5px;
+                                        background: source.is-playing ? EthraTheme.accent : EthraTheme.text-muted;
+                                        opacity: source.is-playing ? 1.0 : 0.45;
+                                    }
+                                }
+
+                                Text {
+                                    text: source.app-name != "" ? source.app-name : source.title;
+                                    color: source.is-selected ? EthraTheme.text-primary : EthraTheme.text-secondary;
+                                    font-size: 9.5px;
+                                    font-weight: source.is-selected ? 600 : 500;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+
+                            source-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { root.select-source(source.id); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact seek bar row
+            HorizontalLayout {
+                height: 16px;
+                spacing: 6px;
+
+                Text {
+                    text: root.position-label;
+                    width: 32px;
+                    color: EthraTheme.text-muted;
+                    font-size: 9.5px;
+                    vertical-alignment: center;
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 16px;
+                    background: transparent;
+
+                    Rectangle {
+                        y: 6px;
+                        width: parent.width;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff1f;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width * clamp(root.seek-fraction, 0.0, 1.0);
+                            height: parent.height;
+                            border-radius: 2px;
+                            background: root.has-media ? EthraTheme.accent : EthraTheme.text-muted;
+                            animate width { duration: 70ms; }
+                        }
+                    }
+
+                    TouchArea {
+                        mouse-cursor: root.seek-enabled ? pointer : default;
+                        pointer-event(ev) => {
+                            if (root.seek-enabled && ev.button == PointerEventButton.left) {
+                                if (ev.kind == PointerEventKind.down) {
+                                    root.seek-fraction = clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0);
+                                } else if (ev.kind == PointerEventKind.up) {
+                                    root.seek-fraction = clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0);
+                                    root.seek(root.seek-fraction);
+                                }
+                            }
+                        }
+                        moved => {
+                            if (self.pressed && root.seek-enabled) {
+                                root.seek-fraction = clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0);
+                            }
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.duration-label;
+                    width: 32px;
+                    color: EthraTheme.text-muted;
+                    font-size: 9.5px;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Round playback buttons
+            HorizontalLayout {
+                height: 36px;
+                spacing: 10px;
+                alignment: start;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 15px;
+                        background: prev-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                        border-width: 1px;
+                        border-color: EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        Image {
+                            x: 8px;
+                            y: 8px;
+                            width: 14px;
+                            height: 14px;
+                            source: @image-url("../assets/icons/skip-back.svg");
+                            colorize: prev-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary;
+                        }
+
+                        prev-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.previous(); }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 36px;
+                        height: 36px;
+                        border-radius: 18px;
+                        background: EthraTheme.accent;
+                        opacity: play-touch.has-hover ? 0.88 : 1.0;
+                        animate opacity { duration: 120ms; }
+
+                        Image {
+                            x: root.is-playing ? 10px : 11px;
+                            y: 10px;
+                            width: 16px;
+                            height: 16px;
+                            source: root.is-playing
+                                ? @image-url("../assets/icons/pause.svg")
+                                : @image-url("../assets/icons/play.svg");
+                            colorize: #ffffff;
+                        }
+
+                        play-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.play-pause(); }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 30px;
+                        height: 30px;
+                        border-radius: 15px;
+                        background: next-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                        border-width: 1px;
+                        border-color: EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        Image {
+                            x: 8px;
+                            y: 8px;
+                            width: 14px;
+                            height: 14px;
+                            source: @image-url("../assets/icons/skip-forward.svg");
+                            colorize: next-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary;
+                        }
+
+                        next-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.next(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

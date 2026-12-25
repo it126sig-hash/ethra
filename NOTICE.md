@@ -1,0 +1,11 @@
+# Attribution and redistribution notices
+
+Ethra source is licensed GNU GPL version 3, as reproduced in LICENSE. This code is a modified derivative of the GPL-3.0 [Bloom project](https://github.com/SehajveerSingh2005/bloom), authored by Sehajveer Singh and contributors, and the customized [Bloomy Sunday project](https://github.com/it126sig-hash/bloomy-sunday) maintained by it126sig-hash and contributors. This independent native Rust/Slint source baseline was prepared on 2026-12-25. It includes changes to shell UI, launch/renderer policy, taskbar recovery, settings, notification previews, folder quick access and installer structure. Existing copyright notices and license obligations remain; a new repository/initial commit is not a claim of original ownership.
+
+## Assets
+
+- `ui/assets/fonts/Syne-Variable.ttf`: Copyright 2017 The Syne Project Authors, SIL Open Font License 1.1. The complete OFL is retained next to the font. See https://gitlab.com/bonjour-monde/fonderie/syne-typeface.
+- `ui/assets/icons/*.svg`: retained/adapted Lucide/Feather icon paths. Their ISC and MIT notices are reproduced unchanged in `ui/assets/icons/LICENSE-Lucide-Feather.txt`. See https://lucide.dev/license and https://github.com/feathericons/feather. These are static SVG assets, not a JavaScript runtime dependency.
+- `installer/assets/ethra.ico`: existing installer artwork, byte-identical to the upstream GPL repository's original Windows ICO and renamed for Ethra packaging. `Assets/StoreLogo.png`: existing committed package artwork from the derivative repository, retained solely for the optional Windows sparse identity build. Retained project artwork is credited to existing contributors under the source repository's GPL license; no trademark ownership or endorsement is implied.
+
+System Segoe UI is read from the user's Windows font installation at runtime when available; it is not bundled. The bundled fallback is the OFL Syne font. Cargo dependencies remain under their respective licenses; Cargo.lock records the dependency graph. Corresponding Ethra source and build instructions are intended for https://github.com/it126sig-hash/ethra. Installer copies include this notice, the GPL license and the font/icon licenses.

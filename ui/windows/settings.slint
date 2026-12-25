@@ -1,0 +1,373 @@
+import { SettingsSelectRow, SettingsSliderRow, SettingsTextRow, SettingsToggleRow } from "../components/settings_controls.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+import { ScrollView } from "std-widgets.slint";
+
+export struct SettingsEntry {
+    category: string,
+    key: string,
+    label: string,
+    description: string,
+    kind: string,
+    value: string,
+    options: [string],
+    option-labels: [string],
+    number-value: float,
+    minimum: float,
+    maximum: float,
+    step: float,
+    decimals: int,
+    selected-index: int,
+}
+
+component SettingsEntryRow inherits Rectangle {
+    in property <SettingsEntry> entry;
+    in property <bool> active;
+    callback setting-changed(string, string);
+    callback setting-number-changed(string, float);
+
+    visible: active;
+    height: active ? (entry.kind == "toggle" ? 60px : entry.kind == "number" ? 86px : entry.kind == "select" ? 72px : 86px) : 0px;
+    min-width: 0px;
+    background: transparent;
+
+    if entry.kind == "toggle": SettingsToggleRow {
+        label: entry.label;
+        description: entry.description;
+        checked: entry.value == "true";
+        toggled => {
+            root.setting-changed(entry.key, self.checked ? "true" : "false");
+        }
+    }
+
+    if entry.kind == "number": SettingsSliderRow {
+        label: entry.label;
+        description: entry.description;
+        value: entry.number-value;
+        minimum: entry.minimum;
+        maximum: entry.maximum;
+        step: entry.step;
+        decimals: entry.decimals;
+        value-changed(value) => {
+            root.setting-number-changed(entry.key, value);
+        }
+    }
+
+    if entry.kind == "select": SettingsSelectRow {
+        label: entry.label;
+        description: entry.description;
+        options: entry.option-labels;
+        selected-index: entry.selected-index;
+        selection-changed(index) => {
+            if index >= 0 && index < entry.options.length {
+                root.setting-changed(entry.key, entry.options[index]);
+            }
+        }
+    }
+
+    if entry.kind == "text": SettingsTextRow {
+        label: entry.label;
+        description: entry.description;
+        placeholder: "Enter a value";
+        value: entry.value;
+        value-accepted(value) => {
+            root.setting-changed(entry.key, value);
+        }
+    }
+}
+
+export component SettingsWindow inherits Window {
+    title: "Ethra Settings";
+    no-frame: true;
+    background: transparent;
+    preferred-width: 760px;
+    preferred-height: 520px;
+
+    in-out property <int> active-tab: 0;
+    in-out property <string> status-text: "";
+    in property <string> app-version;
+    in property <string> update-status;
+    in property <string> update-version;
+    in property <bool> update-enabled;
+    callback update-requested();
+    in-out property <bool> autostart-enabled: false;
+    in property <[SettingsEntry]> entries: [];
+    private property <[string]> tab-names: ["General", "Appearance", "Notch", "Dock", "Overlays", "About"];
+    private property <[string]> tab-keys: ["general", "appearance", "notch", "dock", "overlays", "about"];
+    callback setting-changed(string, string);
+    callback setting-number-changed(string, float);
+    callback action-requested(string);
+    callback autostart-changed(bool);
+    callback close-requested();
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: 16px;
+        background: EthraTheme.surface-bg;
+        border-width: 1px;
+        border-color: EthraTheme.surface-border;
+
+        HorizontalLayout {
+            spacing: 0px;
+
+            Rectangle {
+                width: 196px;
+                height: parent.height;
+                background: EthraTheme.settings-sidebar-bg;
+
+                VerticalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    padding-top: 18px;
+                    spacing: 6px;
+
+                    Text {
+                        text: "ETHRA";
+                        color: EthraTheme.text-muted;
+                        font-size: 11px * EthraTheme.scale;
+                        font-weight: 700;
+                        height: 28px;
+                        vertical-alignment: center;
+                    }
+
+                    for tab[i] in root.tab-names: Rectangle {
+                        height: 38px;
+                        border-radius: 8px;
+                        background: root.active-tab == i ? EthraTheme.item-selected-bg : transparent;
+
+                        Text {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            height: parent.height;
+                            text: tab;
+                            color: root.active-tab == i ? EthraTheme.text-primary : EthraTheme.text-muted;
+                            font-size: 13px * EthraTheme.scale;
+                            font-weight: root.active-tab == i ? 600 : 400;
+                            vertical-alignment: center;
+                        }
+
+                        TouchArea {
+                            clicked => { root.active-tab = i; }
+                        }
+                    }
+
+                    Rectangle { height: 0px; }
+                }
+            }
+
+            Rectangle {
+                background: transparent;
+                VerticalLayout {
+                    padding-left: 24px;
+                    padding-right: 20px;
+                    padding-top: 14px;
+                    padding-bottom: 16px;
+                    spacing: 10px;
+
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 12px;
+
+                        Text {
+                            text: root.active-tab >= 0 && root.active-tab < root.tab-names.length ? root.tab-names[root.active-tab] : "Settings";
+                            color: EthraTheme.text-primary;
+                            font-size: 18px * EthraTheme.scale;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle { width: 0px; }
+
+                        Rectangle {
+                            width: 30px;
+                            height: 30px;
+                            border-radius: 8px;
+                            background: EthraTheme.settings-control-bg;
+                            Text {
+                                text: "×";
+                                color: EthraTheme.text-secondary;
+                                font-size: 18px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            TouchArea { clicked => { root.close-requested(); } }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: EthraTheme.settings-card-border;
+                    }
+
+                    if root.active-tab == 5: about-scroll := ScrollView {
+                        min-width: 0px;
+                        horizontal-scrollbar-policy: always-off;
+                        content-width: self.visible-width;
+
+                        VerticalLayout {
+                            width: about-scroll.visible-width;
+                            spacing: 8px;
+
+                            Text {
+                                text: "Ethra " + root.app-version;
+                                color: EthraTheme.text-primary;
+                                font-size: 20px * EthraTheme.scale;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: "A lightweight desktop shell for Windows.";
+                                color: EthraTheme.text-muted;
+                                font-size: 12px * EthraTheme.scale;
+                                horizontal-alignment: center;
+                                wrap: word-wrap;
+                            }
+
+                            VerticalLayout {
+                                spacing: 0px;
+                                for entry[i] in root.entries: SettingsEntryRow {
+                                    active: entry.category == "about";
+                                    entry: entry;
+                                    setting-changed(key, value) => {
+                                        root.setting-changed(key, value);
+                                    }
+                                    setting-number-changed(key, value) => {
+                                        root.setting-number-changed(key, value);
+                                    }
+                                }
+                            }
+
+                            if root.update-status != "": Text {
+                                text: root.update-status;
+                                color: EthraTheme.text-muted;
+                                wrap: word-wrap;
+                            }
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: EthraTheme.settings-control-bg;
+                                opacity: root.update-enabled ? 1 : 0.5;
+                                accessible-role: button;
+                                accessible-label: update-label.text;
+                                accessible-enabled: root.update-enabled;
+                                accessible-action-default => { if root.update-enabled { root.update-requested(); } }
+                                update-label := Text {
+                                    x: 12px;
+                                    width: parent.width - 24px;
+                                    height: parent.height;
+                                    text: root.update-version == "" ? "Check for updates" : "Install Ethra " + root.update-version;
+                                    color: EthraTheme.text-primary;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    enabled: root.update-enabled;
+                                    clicked => { root.update-requested(); }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.active-tab != 5: settings-scroll := ScrollView {
+                        min-width: 0px;
+                        horizontal-scrollbar-policy: always-off;
+                        content-width: self.visible-width;
+
+                        VerticalLayout {
+                            width: settings-scroll.visible-width;
+                            padding-right: 8px;
+                            spacing: 2px;
+
+                            if root.active-tab == 0: SettingsToggleRow {
+                                label: "Run Ethra at startup";
+                                description: "Open Ethra when you sign in to Windows";
+                                checked: root.autostart-enabled;
+                                toggled => {
+                                    root.autostart-changed(self.checked);
+                                }
+                            }
+
+                            VerticalLayout {
+                                spacing: 0px;
+                                for entry[i] in root.entries: SettingsEntryRow {
+                                    active: entry.category == root.tab-keys[root.active-tab];
+                                    entry: entry;
+                                    setting-changed(key, value) => {
+                                        root.setting-changed(key, value);
+                                    }
+                                    setting-number-changed(key, value) => {
+                                        root.setting-number-changed(key, value);
+                                    }
+                                }
+                            }
+
+                            if root.active-tab == 0: VerticalLayout {
+                                spacing: 8px;
+                                Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: EthraTheme.settings-control-bg;
+                                    Text {
+                                        x: 12px;
+                                        width: parent.width - 24px;
+                                        height: parent.height;
+                                        text: "Reset to Defaults";
+                                        color: EthraTheme.text-primary;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea { clicked => { root.action-requested("reset"); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Rectangle {
+                                        height: 34px;
+                                        border-radius: 8px;
+                                        background: EthraTheme.settings-control-bg;
+                                        Text { x: 12px; text: "Import"; color: EthraTheme.text-primary; vertical-alignment: center; }
+                                        TouchArea { clicked => { root.action-requested("import"); } }
+                                    }
+                                    Rectangle {
+                                        height: 34px;
+                                        border-radius: 8px;
+                                        background: EthraTheme.settings-control-bg;
+                                        Text { x: 12px; text: "Export"; color: EthraTheme.text-primary; vertical-alignment: center; }
+                                        TouchArea { clicked => { root.action-requested("export"); } }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 34px;
+                                    border-radius: 8px;
+                                    background: EthraTheme.danger;
+                                    Text { x: 12px; text: "Quit Ethra"; color: #ffffffff; vertical-alignment: center; }
+                                    TouchArea { clicked => { root.action-requested("quit"); } }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: root.status-text != "";
+                        height: root.status-text == "" ? 0px : 28px;
+                        border-radius: 7px;
+                        background: EthraTheme.settings-control-bg;
+                        border-width: 1px;
+                        border-color: EthraTheme.settings-control-border;
+
+                        Text {
+                            x: 10px;
+                            y: 0px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text: root.status-text;
+                            color: EthraTheme.text-secondary;
+                            font-size: 11px * EthraTheme.scale;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

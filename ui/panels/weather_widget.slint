@@ -1,0 +1,85 @@
+export component WeatherWidget inherits Rectangle {
+    in property <string> temperature;
+    in property <string> condition;
+    in property <string> city;
+    in property <string> icon;
+    in property <string> status;
+    in property <bool> loading;
+
+    callback refresh();
+
+    height: 56px;
+    background: #ffffff0c;
+    border-radius: 12px;
+
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+
+        Text {
+            text: root.icon == "sun" ? "☀" : root.icon == "moon" ? "☾" : root.icon == "cloud" ? "☁" : root.icon == "fog" ? "≋" : root.icon == "drizzle" ? "☂" : root.icon == "rain" ? "☔" : root.icon == "snow" ? "❄" : root.icon == "storm" ? "ϟ" : "°";
+            color: #f1f5fb;
+            font-size: 24px;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            horizontal-stretch: 1;
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.temperature;
+                    color: #f1f5fb;
+                    font-family: "Syne";
+                    font-size: 17px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.condition;
+                    color: #c2ccda;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+
+            Text {
+                text: root.city;
+                color: #8f9caf;
+                font-size: 10px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 3px;
+            Text {
+                text: root.status;
+                width: 64px;
+                color: #8f9caf;
+                font-size: 9px;
+                overflow: elide;
+                horizontal-alignment: right;
+            }
+            Rectangle {
+                width: 64px;
+                height: 24px;
+                border-radius: 8px;
+                background: #ffffff16;
+                Text {
+                    text: root.loading ? "..." : "Refresh";
+                    color: #d8e0eb;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    clicked => { root.refresh(); }
+                }
+            }
+        }
+    }
+}

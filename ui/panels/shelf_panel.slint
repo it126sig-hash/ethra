@@ -1,0 +1,554 @@
+import { ScrollView } from "std-widgets.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+
+export struct ShelfEntry {
+    id: string,
+    kind: string,
+    name: string,
+    path: string,
+    text: string,
+    timestamp: string,
+    preview-text: string,
+    preview-image: image,
+    has-preview-image: bool,
+    folder: bool,
+    selected: bool,
+}
+
+export component ShelfPanel inherits Rectangle {
+    in property <[ShelfEntry]> items;
+    in property <bool> persist;
+    in property <string> status;
+    in property <bool> drag-hovering;
+    in property <int> selected-count: 0;
+
+    callback toggle-persist();
+    callback open-item(string);
+    callback remove-item(string);
+    callback clear-all();
+    callback prune-missing();
+    callback begin-drag(string);
+    callback select-item(string);
+    callback select-all();
+    callback clear-selection();
+    callback remove-selected();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            height: 24px;
+            spacing: 6px;
+
+            HorizontalLayout {
+                spacing: 5px;
+                height: 24px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 13px;
+                        height: 13px;
+                        source: @image-url("../assets/icons/layers.svg");
+                        colorize: EthraTheme.accent;
+                    }
+                }
+
+                Text {
+                    text: "Notch Shelf";
+                    color: EthraTheme.text-primary;
+                    font-size: 12.5px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: root.selected-count > 0
+                        ? root.selected-count + " of " + root.items.length + " selected"
+                        : root.items.length > 0
+                            ? root.items.length + " / 10 items"
+                            : "Empty";
+                    color: EthraTheme.text-muted;
+                    font-size: 10px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: transparent;
+            }
+
+            HorizontalLayout {
+                spacing: 4px;
+                height: 24px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 11px;
+                        background: root.persist
+                            ? EthraTheme.accent-soft
+                            : (persist-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg);
+                        border-width: 1px;
+                        border-color: root.persist ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: root.persist ? "Saved" : "Not saved";
+                                color: root.persist
+                                    ? EthraTheme.accent
+                                    : (persist-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary);
+                                font-size: 9.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        persist-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-persist(); }
+                        }
+                    }
+                }
+
+                if (root.selected-count > 0 && root.items.length > 0) || root.items.length > 1: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 11px;
+                        background: select-all-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                        border-width: 1px;
+                        border-color: select-all-touch.has-hover ? EthraTheme.accent : EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: root.selected-count > 0 && root.selected-count == root.items.length
+                                    ? "Deselect all"
+                                    : "Select all";
+                                color: select-all-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary;
+                                font-size: 9.5px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        select-all-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                if (root.selected-count > 0 && root.selected-count == root.items.length) {
+                                    root.clear-selection();
+                                } else {
+                                    root.select-all();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.selected-count > 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 11px;
+                        background: remove-selected-touch.has-hover ? #ff453a33 : EthraTheme.group-bg;
+                        border-width: 1px;
+                        border-color: remove-selected-touch.has-hover ? EthraTheme.danger : #ff453a55;
+                        animate background { duration: 120ms; }
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: "Remove (" + root.selected-count + ")";
+                                color: EthraTheme.danger;
+                                font-size: 9.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        remove-selected-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.remove-selected(); }
+                        }
+                    }
+                }
+
+                if root.items.length > 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 22px;
+                        border-radius: 11px;
+                        background: clear-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                        border-width: 1px;
+                        border-color: EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                text: "Clear all";
+                                color: clear-touch.has-hover ? EthraTheme.accent : EthraTheme.text-secondary;
+                                font-size: 9.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        clear-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.clear-all(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.status != "": Text {
+            text: root.status;
+            color: EthraTheme.text-muted;
+            font-size: 9.5px;
+            height: 13px;
+            overflow: elide;
+        }
+
+        if root.items.length == 0: Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: root.drag-hovering ? EthraTheme.accent-soft : EthraTheme.group-bg;
+            border-width: 1px;
+            border-color: root.drag-hovering ? EthraTheme.accent : EthraTheme.surface-border;
+            animate background { duration: 150ms; }
+            animate border-color { duration: 150ms; }
+
+            VerticalLayout {
+                alignment: center;
+                spacing: 4px;
+                padding: 12px;
+
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 22px;
+                        height: 22px;
+                        background: transparent;
+                        opacity: root.drag-hovering ? 0.9 : 0.35;
+
+                        Image {
+                            width: 22px;
+                            height: 22px;
+                            source: @image-url("../assets/icons/layers.svg");
+                            colorize: root.drag-hovering ? EthraTheme.accent : EthraTheme.text-muted;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.drag-hovering ? "Drop items here" : "Shelf is empty";
+                    color: EthraTheme.text-primary;
+                    font-size: 12px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: "Drag files or text here to stash temporarily.";
+                    color: EthraTheme.text-muted;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        if root.items.length > 0: grid-container := Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+
+            property <length> content-total-width: root.items.length * 92px + max(0, root.items.length - 1) * 8px + 4px;
+            property <bool> is-scrollable: self.content-total-width > self.width;
+
+            TouchArea {
+                scroll-event(ev) => {
+                    if (grid-container.is-scrollable) {
+                        shelf-scroll.content-x = max(
+                            grid-container.width - grid-container.content-total-width,
+                            min(
+                                0px,
+                                shelf-scroll.content-x + (abs(ev.delta-x) >= abs(ev.delta-y) ? ev.delta-x : ev.delta-y)
+                            )
+                        );
+                        return accept;
+                    }
+                    return reject;
+                }
+                clicked => {
+                    if (root.selected-count > 0) {
+                        root.clear-selection();
+                    }
+                }
+            }
+
+            shelf-scroll := ScrollView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                content-width: max(grid-container.width, grid-container.content-total-width);
+                content-height: grid-container.height;
+                horizontal-scrollbar-policy: as-needed;
+                vertical-scrollbar-policy: always-off;
+
+                HorizontalLayout {
+                    width: max(grid-container.width, grid-container.content-total-width);
+                    height: grid-container.height;
+                    padding-left: 2px;
+                    padding-right: 2px;
+                    spacing: 8px;
+                    alignment: start;
+
+                    for item in root.items: VerticalLayout {
+                        alignment: center;
+                        height: grid-container.height;
+
+                        Rectangle {
+                            width: 92px;
+                            height: min(110px, max(84px, grid-container.height - 2px));
+                            border-radius: 11px;
+                            background: item.selected
+                                ? EthraTheme.item-selected-bg
+                                : ((tile-touch.has-hover || sel-touch.has-hover || rm-touch.has-hover)
+                                    ? EthraTheme.group-bg-hover
+                                    : EthraTheme.group-bg);
+                            border-width: item.selected ? 1.5px : 1px;
+                            border-color: item.selected
+                                ? EthraTheme.accent
+                                : ((tile-touch.has-hover || sel-touch.has-hover || rm-touch.has-hover)
+                                    ? EthraTheme.item-selected-border
+                                    : EthraTheme.surface-border);
+                            animate background { duration: 120ms; }
+                            animate border-color { duration: 120ms; }
+
+                            tile-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                private property <bool> drag-fired: false;
+                                private property <bool> suppress-click: false;
+                                private property <length> down-x: 0px;
+                                private property <length> down-y: 0px;
+
+                                pointer-event(ev) => {
+                                    if (ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left) {
+                                        self.drag-fired = false;
+                                        self.suppress-click = false;
+                                        self.down-x = self.mouse-x;
+                                        self.down-y = self.mouse-y;
+                                    }
+                                    if (ev.kind == PointerEventKind.up || ev.kind == PointerEventKind.cancel) {
+                                        self.drag-fired = false;
+                                    }
+                                }
+
+                                moved => {
+                                    if (self.pressed && !self.drag-fired && item.kind == "file" &&
+                                        (abs(self.mouse-x - self.down-x) > 6px || abs(self.mouse-y - self.down-y) > 6px)) {
+                                        self.drag-fired = true;
+                                        self.suppress-click = true;
+                                        root.begin-drag(item.id);
+                                    }
+                                }
+
+                                clicked => {
+                                    if (self.suppress-click) {
+                                        self.suppress-click = false;
+                                    } else if (root.selected-count > 0) {
+                                        root.select-item(item.id);
+                                    } else {
+                                        root.open-item(item.id);
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                padding: 6px;
+                                spacing: 4px;
+
+                                Rectangle {
+                                    vertical-stretch: 1;
+                                    border-radius: 7px;
+                                    background: #00000040;
+                                    clip: true;
+
+                                    if item.kind == "text": Text {
+                                        x: 4px;
+                                        y: 4px;
+                                        width: parent.width - 8px;
+                                        height: parent.height - 8px;
+                                        text: item.text;
+                                        color: EthraTheme.text-secondary;
+                                        font-size: 8.5px;
+                                        wrap: word-wrap;
+                                        overflow: elide;
+                                    }
+
+                                    if item.kind != "text" && item.has-preview-image: Image {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        source: item.preview-image;
+                                        image-fit: contain;
+                                    }
+
+                                    if item.kind != "text" && !item.has-preview-image: Rectangle {
+                                        width: 40px;
+                                        height: 22px;
+                                        border-radius: 6px;
+                                        background: EthraTheme.badge-bg;
+                                        border-width: 1px;
+                                        border-color: EthraTheme.surface-border;
+
+                                        Text {
+                                            text: item.folder ? "DIR" : "FILE";
+                                            color: EthraTheme.text-secondary;
+                                            font-size: 9px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    height: 24px;
+                                    text: item.name;
+                                    color: EthraTheme.text-primary;
+                                    font-size: 9.5px;
+                                    font-weight: 600;
+                                    wrap: word-wrap;
+                                    overflow: elide;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                x: 4px;
+                                y: 4px;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 9px;
+                                visible: item.selected || root.selected-count > 0 || tile-touch.has-hover || sel-touch.has-hover || rm-touch.has-hover;
+                                background: item.selected
+                                    ? EthraTheme.accent
+                                    : (sel-touch.has-hover ? #000000cc : #00000099);
+                                border-width: 1.5px;
+                                border-color: item.selected
+                                    ? EthraTheme.accent
+                                    : (sel-touch.has-hover ? EthraTheme.accent : #ffffff66);
+                                animate background { duration: 120ms; }
+
+                                if item.selected: Text {
+                                    text: "✓";
+                                    color: #ffffff;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                sel-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.select-item(item.id); }
+                                }
+                            }
+
+                            Rectangle {
+                                x: parent.width - 22px;
+                                y: 4px;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 9px;
+                                visible: tile-touch.has-hover || sel-touch.has-hover || rm-touch.has-hover;
+                                background: rm-touch.has-hover ? EthraTheme.accent : #00000099;
+                                animate background { duration: 120ms; }
+
+                                Text {
+                                    text: "×";
+                                    color: #ffffff;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                rm-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.remove-item(item.id); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.drag-hovering: Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                border-radius: 12px;
+                background: #00000099;
+                border-width: 1.5px;
+                border-color: EthraTheme.accent;
+
+                Rectangle {
+                    width: 96px;
+                    height: 32px;
+                    border-radius: 16px;
+                    background: EthraTheme.accent-soft;
+                    border-width: 1px;
+                    border-color: EthraTheme.accent;
+
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 6px;
+                        alignment: center;
+
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                width: 14px;
+                                height: 14px;
+                                source: @image-url("../assets/icons/inbox.svg");
+                                colorize: EthraTheme.accent;
+                            }
+                        }
+
+                        Text {
+                            text: "Drop here";
+                            color: EthraTheme.accent;
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

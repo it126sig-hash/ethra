@@ -1,0 +1,145 @@
+import "../assets/fonts/Syne-Variable.ttf";
+import { SettingsSectionTitle, SettingsToggleRow } from "../components/settings_controls.slint";
+
+export component EthraPocControlWindow inherits Window {
+    title: "ETHRA Slint PoC Controls";
+    no-frame: true;
+    preferred-width: 420px;
+    preferred-height: 276px;
+    background: transparent;
+
+    in-out property <bool> click-through: true;
+    in property <image> rgba-preview;
+    callback toggle-click-through();
+    callback begin-window-drag();
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 7px;
+
+        Rectangle {
+            height: 36px;
+            background: transparent;
+
+            WindowMoveArea {
+                width: 100%;
+                height: 100%;
+
+                Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    text: "ETHRA · Slint PoC Controls";
+                    font-size: 16px;
+                    font-family: "Syne";
+                    font-weight: 800;
+                    color: #F8FAFC;
+                    vertical-alignment: center;
+                }
+
+                TouchArea {
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                            root.begin-window-drag();
+                        }
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: "Two-window transparency · software renderer";
+            color: #F8FAFC;
+        }
+
+        HorizontalLayout {
+            height: 70px;
+            spacing: 10px;
+
+            Rectangle {
+                width: 70px;
+                height: 70px;
+                border-radius: 8px;
+                background: #202B3AFF;
+                border-width: 1px;
+                border-color: #8292A8FF;
+
+                Image {
+                    x: 3px;
+                    y: 3px;
+                    width: 64px;
+                    height: 64px;
+                    source: root.rgba-preview;
+                }
+            }
+
+            Text {
+                text: "SharedPixelBuffer RGBA · per-pixel alpha";
+                color: #D5DEEA;
+                font-family: "Syne";
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: "Overlay click-through: " + (root.click-through ? "on" : "off");
+            color: #D5DEEA;
+        }
+
+        Rectangle {
+            height: 40px;
+            border-radius: 8px;
+            background: #344155FF;
+            border-width: 1px;
+            border-color: #8292A8FF;
+
+            Text {
+                text: root.click-through ? "Make overlay interactive" : "Enable click-through";
+                color: #FFFFFF;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            TouchArea {
+                clicked => {
+                root.click-through = !root.click-through;
+                root.toggle-click-through();
+                }
+            }
+        }
+    }
+}
+
+export component EthraPocOverlayWindow inherits Window {
+    title: "ETHRA Transparent PoC";
+    no-frame: true;
+    background: transparent;
+    always-on-top: true;
+    preferred-width: 300px;
+    preferred-height: 140px;
+
+    in property <bool> click-through: true;
+
+    Rectangle {
+        x: 12px;
+        y: 12px;
+        width: parent.width - 24px;
+        height: parent.height - 24px;
+        border-radius: 18px;
+        background: #172435E8;
+        border-width: 1px;
+        border-color: #DDE8F5B8;
+    }
+
+    Text {
+        x: 20px;
+        y: 28px;
+        width: parent.width - 40px;
+        text: root.click-through ? "Transparent overlay · click-through" : "Transparent overlay · interactive";
+        color: #FFFFFF;
+        font-size: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

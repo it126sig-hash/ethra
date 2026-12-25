@@ -1,0 +1,165 @@
+import { AltTabEdgeBar, AltTabPanel, AltTabRow } from "../panels/alttab.slint";
+import { SearchPanel } from "../panels/search.slint";
+import { ControlsOsdPanel, MixerTileRow } from "../panels/controls_osd.slint";
+import { ScreenCorners } from "../panels/screen_corners.slint";
+import { SplashPanel } from "../panels/splash.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+
+export { AltTabRow, MixerTileRow, EthraTheme }
+
+export component OverlayWindow inherits Window {
+    title: "ETHRA Overlay";
+    no-frame: true;
+    background: transparent;
+    always-on-top: true;
+
+    in property <bool> alttab-open: false;
+    in property <bool> launcher-mode: false;
+    in property <bool> alttab-pinned: false;
+    in property <[AltTabRow]> alttab-rows: [];
+    in-out property <int> alttab-selected-index: 0;
+    in property <string> alttab-position: "right";
+    in property <string> alttab-empty-message: "No windows found";
+    in property <string> alttab-search-placeholder: "Search windows...";
+    in-out property <string> alttab-search-query: "";
+    in property <bool> alttab-edge-trigger-enabled: false;
+    in property <bool> alttab-edge-hovered: false;
+    in-out property <bool> alttab-context-menu-open: false;
+    in-out property <length> alttab-context-menu-x: 0px;
+    in-out property <length> alttab-context-menu-y: 0px;
+
+    in property <bool> controls-visible: false;
+    in property <bool> volume-overlay-enabled: true;
+    in property <bool> brightness-overlay-enabled: true;
+    in-out property <float> controls-volume: 0.5;
+    in-out property <bool> controls-muted: false;
+    in-out property <int> controls-brightness: 50;
+    in-out property <bool> mixer-expanded: false;
+    in property <[MixerTileRow]> mixer-rows: [];
+
+    in property <bool> corners-enabled: true;
+    in property <length> corner-size: 26px;
+    in property <bool> splash-visible: false;
+    in property <string> splash-status: "";
+
+    callback alttab-select-row(int);
+    callback alttab-hover-row(int);
+    callback alttab-close();
+    callback alttab-search-changed(string);
+    callback alttab-navigate-delta(int);
+    callback alttab-confirm-current();
+    callback alttab-open-context-menu(int, length, length);
+    callback alttab-dismiss-context-menu();
+    callback alttab-context-new-instance();
+    callback alttab-context-close-window();
+    callback controls-volume-changed(float);
+    callback controls-brightness-changed(int);
+    callback controls-toggle-mixer();
+    callback controls-app-volume-changed(int, float);
+    callback controls-app-mute-toggled(int);
+    callback controls-outside-click();
+
+    public function focus-alttab-search() {
+        if (launcher-mode) {
+            launcher.focus-search();
+        } else {
+            alttab.focus-search();
+        }
+    }
+
+    if alttab-open || controls-visible: TouchArea {
+        width: parent.width;
+        height: parent.height;
+        clicked => {
+            if (root.alttab-open) {
+                root.alttab-close();
+            } else {
+                root.controls-outside-click();
+            }
+        }
+    }
+
+    ControlsOsdPanel {
+        open: root.controls-visible;
+        volume-enabled: root.volume-overlay-enabled;
+        brightness-enabled: root.brightness-overlay-enabled;
+        volume: root.controls-volume;
+        is-muted: root.controls-muted;
+        brightness: root.controls-brightness;
+        mixer-expanded: root.mixer-expanded;
+        mixer-rows: root.mixer-rows;
+        container-width: root.width;
+        container-height: root.height;
+
+        volume-changed(v) => { root.controls-volume-changed(v); }
+        brightness-changed(b) => { root.controls-brightness-changed(b); }
+        toggle-mixer => { root.controls-toggle-mixer(); }
+        app-volume-changed(pid, v) => { root.controls-app-volume-changed(pid, v); }
+        app-mute-toggled(pid) => { root.controls-app-mute-toggled(pid); }
+    }
+
+    AltTabEdgeBar {
+        show-bar: root.alttab-edge-trigger-enabled && !root.alttab-open;
+        hovered: root.alttab-edge-hovered;
+        position: root.alttab-position;
+        container-width: root.width;
+        container-height: root.height;
+    }
+
+    alttab := AltTabPanel {
+        open: root.alttab-open && !root.launcher-mode;
+        pinned: root.alttab-pinned;
+        rows: root.alttab-rows;
+        selected-index: root.alttab-selected-index;
+        position: root.alttab-position;
+        empty-message: root.alttab-empty-message;
+        search-placeholder: root.alttab-search-placeholder;
+        search-query <=> root.alttab-search-query;
+        context-menu-open <=> root.alttab-context-menu-open;
+        context-menu-x <=> root.alttab-context-menu-x;
+        context-menu-y <=> root.alttab-context-menu-y;
+        container-width: root.width;
+        container-height: root.height;
+
+        select-row(idx) => { root.alttab-select-row(idx); }
+        hover-row(idx) => { root.alttab-hover-row(idx); }
+        request-close => { root.alttab-close(); }
+        search-changed(q) => { root.alttab-search-changed(q); }
+        navigate-delta(d) => { root.alttab-navigate-delta(d); }
+        confirm-current => { root.alttab-confirm-current(); }
+        open-context-menu(idx, mx, my) => { root.alttab-open-context-menu(idx, mx, my); }
+        dismiss-context-menu => { root.alttab-dismiss-context-menu(); }
+        context-new-instance => { root.alttab-context-new-instance(); }
+        context-close-window => { root.alttab-context-close-window(); }
+    }
+
+    launcher := SearchPanel {
+        open: root.alttab-open && root.launcher-mode;
+        container-width: root.width;
+        container-height: root.height;
+        rows: root.alttab-rows;
+        selected-index: root.alttab-selected-index;
+        empty-message: root.alttab-empty-message;
+        query <=> root.alttab-search-query;
+
+        select-row(idx) => { root.alttab-select-row(idx); }
+        request-close => { root.alttab-close(); }
+        search-changed(q) => { root.alttab-search-changed(q); }
+        navigate-delta(d) => { root.alttab-navigate-delta(d); }
+        confirm-current => { root.alttab-confirm-current(); }
+    }
+
+    SplashPanel {
+        width: parent.width;
+        height: parent.height;
+        visible-splash: root.splash-visible;
+        status-text: root.splash-status;
+    }
+
+    ScreenCorners {
+        width: parent.width;
+        height: parent.height;
+        corners-enabled: root.corners-enabled && !root.splash-visible;
+        corner-size: root.corner-size;
+    }
+}

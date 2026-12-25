@@ -1,0 +1,637 @@
+import { EthraTheme } from "../theme/tokens.slint";
+
+export struct DockEntry {
+    key: string,
+    name: string,
+    glyph: string,
+    icon: image,
+    has-icon: bool,
+    avatar: image,
+    has-avatar: bool,
+    badge: string,
+    pinned: bool,
+    running: bool,
+    launching: bool,
+    focused: bool,
+    show-divider: bool,
+}
+
+component SystemButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled-status: true;
+    callback activate();
+    callback context-activate();
+    width: 28px;
+    height: 26px;
+    border-radius: 13px;
+    background: root.selected ? EthraTheme.accent-soft : touch.has-hover ? #ffffff16 : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.activate(); }
+
+    Image {
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: root.enabled-status || root.selected ? EthraTheme.accent : #ffffff8c;
+    }
+
+    touch := TouchArea {
+        private property <bool> right-pressed;
+        clicked => { root.activate(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.cancel {
+                self.right-pressed = false;
+            } else if event.button == PointerEventButton.right {
+                if event.kind == PointerEventKind.down {
+                    self.right-pressed = true;
+                } else if event.kind == PointerEventKind.up {
+                    if self.right-pressed && self.has-hover { root.context-activate(); }
+                    self.right-pressed = false;
+                }
+            }
+        }
+    }
+}
+
+export component DockWindow inherits Window {
+    title: "Ethra Dock";
+    no-frame: true;
+    background: transparent;
+    preferred-width: 48px;
+    private property <length> tile-width: Math.clamp(root.width - 8px, 32px, 48px);
+    private property <length> icon-size: root.tile-width / 2;
+    preferred-height: 900px;
+
+    in property <[DockEntry]> apps: [];
+    in property <bool> snapshot-ready;
+    private property <int> launch-tick: 0;
+    public function play-launch() {
+        if root.drag-key == "" { root.launch-tick = 1; }
+    }
+    Timer {
+        running: root.launch-tick > 0;
+        interval: 16ms;
+        triggered => {
+            root.launch-tick = root.launch-tick >= 21 || root.drag-key != "" ? 0 : root.launch-tick + 1;
+        }
+    }
+    in property <string> focus-name: "Desktop";
+    in property <image> focus-label-image;
+    in property <string> focus-label-text;
+    in property <float> focus-label-density: 1;
+    in property <float> focus-label-theme-scale: 1;
+    in property <bool> desktop-active;
+    in property <string> clock-hour: "00";
+    in property <string> clock-minute: "00";
+    in property <string> clock-date;
+    in property <int> active-system-tab: -1;
+    in property <bool> wifi-enabled;
+    in property <bool> bluetooth-enabled;
+    in property <int> battery-percent: -1;
+    in property <bool> battery-charging;
+    callback activate-app(string);
+    callback begin-drag();
+    callback move-app(string, string);
+    private property <string> drag-key;
+    private property <bool> drag-pinned;
+    private property <length> pointer-y;
+    callback app-menu(string);
+    callback dock-menu();
+    callback preview-hover(string, length, bool);
+    callback toggle-pin(string);
+    callback close-requested();
+    out property <[length]> system-tab-centers: [
+        bluetooth-button.absolute-position.y - root.absolute-position.y + bluetooth-button.height / 2,
+        wifi-button.absolute-position.y - root.absolute-position.y + wifi-button.height / 2,
+        battery.absolute-position.y - root.absolute-position.y + battery.height / 2,
+        control-button.absolute-position.y - root.absolute-position.y + control-button.height / 2,
+        clock-button.absolute-position.y - root.absolute-position.y + clock-button.height / 2,
+        tray-button.absolute-position.y - root.absolute-position.y + tray-button.height / 2,
+    ];
+    callback system-tab(int);
+    callback open-notifications();
+    callback open-native-tray();
+    callback open-start-menu();
+    out property <length> start-center-y: start-button.absolute-position.y - root.absolute-position.y + start-button.height / 2;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000;
+
+        TouchArea {
+            pointer-event(event) => {
+                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                    root.dock-menu();
+                }
+            }
+        }
+
+        VerticalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            padding-top: 12px;
+            padding-bottom: 10px;
+            spacing: 8px;
+
+            // Top group: Windows Start button + rounded app capsule
+            VerticalLayout {
+                spacing: 10px;
+                alignment: start;
+
+                // Crisp 4-pane Windows Start logo
+                HorizontalLayout {
+                    alignment: center;
+                    start-button := Rectangle {
+                        width: 34px;
+                        height: 30px;
+                        border-radius: 10px;
+                        background: root.active-system-tab == 6 ? EthraTheme.accent-soft : start-touch.has-hover ? #ffffff12 : transparent;
+                        accessible-role: button;
+                        accessible-label: "Start menu";
+                        accessible-action-default => { root.open-start-menu(); }
+
+                        Rectangle {
+                            x: 7px;
+                            y: 5px;
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 1.5px;
+                            background: #47c5ff;
+                        }
+                        Rectangle {
+                            x: 18px;
+                            y: 5px;
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 1.5px;
+                            background: #47c5ff;
+                        }
+                        Rectangle {
+                            x: 7px;
+                            y: 16px;
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 1.5px;
+                            background: #47c5ff;
+                        }
+                        Rectangle {
+                            x: 18px;
+                            y: 16px;
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 1.5px;
+                            background: #47c5ff;
+                        }
+
+                        start-touch := TouchArea {
+                            clicked => { root.open-start-menu(); }
+                        }
+                    }
+                }
+
+                // Rounded apps capsule container (matching Bloom reference)
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: root.tile-width;
+                        // Reserve Start, outer padding and gaps plus the system controls.
+                        height: Math.min(root.height * 0.52,
+                            Math.max(34px, root.height - 78px - (root.battery-percent >= 0 ? 256px : 252px)),
+                            Math.max(48px, root.apps.length * 36px + 17px));
+                        border-radius: self.width / 2;
+                        background: #141414;
+                        clip: true;
+
+                        viewport := TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            property <length> offset;
+                            property <length> limit: max(0px, rows.height - self.height);
+                            property <int> target: clamp(floor((root.pointer-y + self.offset - 8px) / 36px), 0, max(0, root.apps.length - 1));
+                            changed limit => { self.offset = min(self.offset, self.limit); }
+                            pointer-event(event) => {
+                                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                    root.dock-menu();
+                                }
+                            }
+                            scroll-event(ev) => {
+                                self.offset = clamp(self.offset - ev.delta-y, 0px, self.limit);
+                                accept
+                            }
+                            Timer {
+                                running: root.drag-key != "" && (root.pointer-y < 15px || root.pointer-y > viewport.height - 15px);
+                                interval: 40ms;
+                                triggered => {
+                                    viewport.offset = clamp(viewport.offset + (root.pointer-y < 15px ? -8px : 8px), 0px, viewport.limit);
+                                }
+                            }
+                            rows := VerticalLayout {
+                                width: parent.width;
+                                height: self.preferred-height;
+                                y: -viewport.offset;
+                                padding-top: 8px;
+                                padding-bottom: 8px;
+                                spacing: 2px;
+
+                                for app[index] in root.apps: VerticalLayout {
+                                    spacing: 2px;
+
+                                    if app.show-divider: HorizontalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 20px;
+                                            height: 1px;
+                                            background: #ffffff24;
+                                            TouchArea {
+                                                y: -2px;
+                                                height: 5px;
+                                                pointer-event(event) => {
+                                                    if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                                        root.dock-menu();
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    tile := Rectangle {
+                                        width: root.tile-width;
+                                        height: 34px;
+                                        property <bool> hovered: item-touch.has-hover && root.drag-key == "";
+                                        property <length> press: item-touch.pressed && item-touch.source == app.key && !item-touch.dragged ? 3px : 0px;
+                                        animate press { duration: 85ms; easing: ease-out; }
+                                        property <length> lift: app.launching && root.drag-key == ""
+                                            ? 4px * Math.sin(180deg * root.launch-tick / 21) : 0px;
+                                        property <length> center-y: self.absolute-position.y - root.absolute-position.y + self.height / 2;
+                                        changed center-y => {
+                                            if app.running && self.hovered {
+                                                root.preview-hover(app.key, self.center-y, true);
+                                            }
+                                        }
+                                        changed hovered => {
+                                            if app.running {
+                                                root.preview-hover(app.key, self.center-y, self.hovered);
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            width: root.icon-size + 7px;
+                                            height: self.width;
+                                            border-radius: 7px;
+                                            border-width: root.drag-key != "" && viewport.target == index && app.pinned == root.drag-pinned ? 2px : 0px;
+                                            border-color: EthraTheme.accent;
+                                            background: app.key == root.drag-key ? #535366 : app.focused ? #454545 : tile.hovered ? #363636 : #222;
+                                            animate background { duration: 140ms; }
+                                        }
+
+                                        if app.running: Rectangle {
+                                            x: (tile.width - root.icon-size - 7px) / 4 - self.width / 2;
+                                            y: (tile.height - self.height) / 2;
+                                            width: 3px;
+                                            height: app.focused ? 15px : 3px;
+                                            border-radius: 1.5px;
+                                            background: app.focused ? EthraTheme.accent : #ffffffbc;
+                                            animate height, background { duration: 120ms; }
+                                        }
+
+                                        item-touch := TouchArea {
+                                            private property <length> start-y;
+                                            property <string> source;
+                                            property <bool> dragged;
+                                            moved => {
+                                                if self.pressed && self.source != "" {
+                                                    root.pointer-y = self.mouse-y + self.absolute-position.y - viewport.absolute-position.y;
+                                                    if !self.dragged && abs(root.pointer-y - self.start-y) >= 5px {
+                                                        self.dragged = true;
+                                                        root.drag-pinned = app.pinned;
+                                                        root.drag-key = self.source;
+                                                        root.begin-drag();
+                                                    }
+                                                }
+                                            }
+                                            pointer-event(event) => {
+                                                if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                                                    self.start-y = self.mouse-y + self.absolute-position.y - viewport.absolute-position.y;
+                                                    self.dragged = false;
+                                                    self.source = app.key;
+                                                }
+                                                if event.kind == PointerEventKind.cancel {
+                                                    root.drag-key = "";
+                                                    self.source = "";
+                                                }
+                                                if event.button == PointerEventButton.left && event.kind == PointerEventKind.up {
+                                                    root.drag-key = "";
+                                                    if self.dragged && root.apps.length > 0 {
+                                                        root.move-app(self.source, root.apps[viewport.target].key);
+                                                    }
+                                                }
+                                                if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                                    root.app-menu(app.key);
+                                                }
+                                            }
+                                            clicked => { if !self.dragged && self.source == app.key { root.activate-app(app.key); } }
+                                        }
+
+                                        if app.has-icon: Image {
+                                            x: (tile.width - self.width) / 2;
+                                            y: (tile.height - self.height) / 2 - tile.lift;
+                                            width: root.icon-size - tile.press;
+                                            height: self.width;
+                                            source: app.icon;
+                                            image-fit: contain;
+                                        }
+                                        if !app.has-icon: Rectangle {
+                                            x: (tile.width - self.width) / 2;
+                                            y: (tile.height - self.height) / 2 - tile.lift;
+                                            width: root.icon-size - tile.press;
+                                            height: self.width;
+                                            border-radius: 7px;
+                                            background: #2b2b32;
+
+                                            Text {
+                                                text: app.glyph;
+                                                color: #ffffff;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                        if app.badge != "": Rectangle {
+                                            x: tile.width - self.width - 2px;
+                                            y: tile.height - self.height - 1px - tile.lift;
+                                            width: 14px;
+                                            height: 14px;
+                                            border-radius: 7px;
+                                            clip: true;
+                                            background: #354975;
+                                            border-color: #151515;
+                                            border-width: 1px;
+                                            if app.has-avatar: Image {
+                                                source: app.avatar;
+                                                image-fit: cover;
+                                            }
+                                            if !app.has-avatar: Text {
+                                                text: app.badge;
+                                                color: white;
+                                                font-size: 8px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Keep the control strip accessible even on compact displays.
+            gap := Rectangle {
+                vertical-stretch: 1;
+                min-height: 0px;
+                preferred-height: 0px;
+                clip: true;
+                if gap.height >= 56px: Rectangle {
+                    width: gap.width;
+                    height: gap.height;
+                    clip: true;
+                    accessible-role: text;
+                    accessible-label: root.focus-label-text;
+                    private property <length> offset: 0px;
+                    private property <length> label-height: root.focus-label-image.height / max(root.focus-label-density, 1) * 1px;
+                    changed label-height => { self.offset = 0px; }
+                    Image {
+                        source: root.focus-label-image;
+                        width: root.focus-label-image.width / max(root.focus-label-density, 1) * 1px;
+                        height: parent.label-height;
+                        x: (parent.width - self.width) / 2;
+                        y: self.height <= parent.height - 12px
+                            ? (parent.height - self.height) / 2
+                            : parent.height - 6px - self.height + parent.offset;
+                    }
+                    hover := TouchArea {
+                        changed has-hover => { parent.offset = 0px; }
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                root.dock-menu();
+                            }
+                        }
+                    }
+                    Timer {
+                        interval: 40ms;
+                        running: hover.has-hover && parent.label-height > parent.height - 12px + parent.offset;
+                        triggered => { parent.offset = min(parent.offset + 1px, parent.label-height - parent.height + 12px); }
+                    }
+                }
+            }
+            // Bottom group: chevron + system pill + vertical clock + bell
+            VerticalLayout {
+                spacing: 8px;
+                alignment: end;
+
+                HorizontalLayout {
+                    alignment: center;
+                    tray-button := SystemButton {
+                        icon: @image-url("../assets/icons/chevron-right.svg");
+                        label: "System tray";
+                        enabled-status: false;
+                        selected: root.active-system-tab == 5;
+                        activate => { root.system-tab(5); }
+                        context-activate => { root.open-native-tray(); }
+                    }
+                }
+
+                // Rounded system tray capsule
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: Math.min(root.tile-width, 36px);
+                        border-radius: self.width / 2;
+                        background: #141414;
+
+                        VerticalLayout {
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 2px;
+                            alignment: center;
+
+                            HorizontalLayout {
+                                alignment: center;
+                                bluetooth-button := SystemButton {
+                                    icon: root.bluetooth-enabled
+                                        ? @image-url("../assets/icons/bluetooth.svg")
+                                        : @image-url("../assets/icons/bluetooth-off.svg");
+                                    label: root.bluetooth-enabled ? "Bluetooth on" : "Bluetooth off";
+                                    enabled-status: root.bluetooth-enabled;
+                                    selected: root.active-system-tab == 0;
+                                    activate => { root.system-tab(0); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                wifi-button := SystemButton {
+                                    icon: root.wifi-enabled
+                                        ? @image-url("../assets/icons/wifi.svg")
+                                        : @image-url("../assets/icons/wifi-off.svg");
+                                    label: root.wifi-enabled ? "Wi-Fi on" : "Wi-Fi off";
+                                    enabled-status: root.wifi-enabled;
+                                    selected: root.active-system-tab == 1;
+                                    activate => { root.system-tab(1); }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                battery := Rectangle {
+                                    width: 28px;
+                                    height: root.battery-percent >= 0 ? 30px : 26px;
+                                    border-radius: 13px;
+                                    background: root.active-system-tab == 2 ? EthraTheme.accent-soft
+                                        : battery-touch.has-hover ? #ffffff16 : transparent;
+                                    accessible-role: button;
+                                    accessible-label: root.battery-percent < 0 ? "Battery and power"
+                                        : "Battery " + root.battery-percent + " percent" + (root.battery-charging ? ", charging" : "");
+                                    accessible-action-default => { root.system-tab(2); }
+                                    private property <color> glyph-color: root.battery-percent < 0 ? #ffffff8c : EthraTheme.accent;
+
+                                    Rectangle {
+                                        x: 6px;
+                                        y: root.battery-percent >= 0 ? 6px : 9px;
+                                        width: 14px;
+                                        height: 8px;
+                                        border-radius: 2px;
+                                        border-width: 1px;
+                                        border-color: battery.glyph-color;
+                                        if root.battery-percent >= 0: Rectangle {
+                                            x: 2px;
+                                            y: 2px;
+                                            width: 10px * Math.clamp(root.battery-percent, 0, 100) / 100;
+                                            height: 4px;
+                                            border-radius: 1px;
+                                            background: battery.glyph-color;
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: 21px;
+                                        y: root.battery-percent >= 0 ? 8px : 11px;
+                                        width: 1px;
+                                        height: 4px;
+                                        background: battery.glyph-color;
+                                    }
+                                    if root.battery-charging && root.battery-percent >= 0: Path {
+                                        x: 12px;
+                                        y: 4px;
+                                        width: 5px;
+                                        height: 9px;
+                                        viewbox-width: 5;
+                                        viewbox-height: 9;
+                                        fill: #ffffff;
+                                        commands: "M 3 0 L 0 5 L 2 5 L 1 9 L 5 4 L 3 4 Z";
+                                    }
+                                    if root.battery-percent >= 0: Text {
+                                        y: 15px;
+                                        width: parent.width;
+                                        text: root.battery-percent + "%";
+                                        color: #ffffff;
+                                        font-size: 9px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                    }
+                                    battery-touch := TouchArea { clicked => { root.system-tab(2); } }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: center;
+                                control-button := SystemButton {
+                                    icon: @image-url("../assets/icons/sliders.svg");
+                                    label: "Control Center";
+                                    selected: root.active-system-tab == 3;
+                                    activate => { root.system-tab(3); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    clock-button := Rectangle {
+                        width: root.tile-width;
+                        height: 58px;
+                        border-radius: 12px;
+                        background: root.active-system-tab == 4 ? EthraTheme.accent-soft
+                            : clock-touch.has-hover ? #ffffff16 : transparent;
+                        accessible-role: button;
+                        accessible-label: "Calendar, " + root.clock-hour + ":" + root.clock-minute + ", " + root.clock-date;
+                        accessible-action-default => { root.system-tab(4); }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                text: root.clock-hour;
+                                color: #ffffff;
+                                font-size: 12px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                for dot in 3: Rectangle {
+                                    width: 3px;
+                                    height: 3px;
+                                    border-radius: 1.5px;
+                                    background: EthraTheme.accent;
+                                }
+                            }
+                            Text {
+                                text: root.clock-minute;
+                                color: #ffffff;
+                                font-size: 12px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: root.clock-date;
+                                color: #ffffffa8;
+                                font-size: 9px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                            }
+                        }
+                        clock-touch := TouchArea { clicked => { root.system-tab(4); } }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    SystemButton {
+                        icon: @image-url("../assets/icons/bell.svg");
+                        label: "Windows notifications";
+                        enabled-status: false;
+                        activate => { root.open-notifications(); }
+                    }
+                }
+
+            }
+        }
+    }
+}

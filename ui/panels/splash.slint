@@ -1,0 +1,50 @@
+import { EthraTheme } from "../theme/tokens.slint";
+
+export component SplashPanel inherits Rectangle {
+    in property <bool> visible-splash: false;
+    in property <string> status-text: "";
+
+    opacity: visible-splash ? 1.0 : 0.0;
+    visible: visible-splash || self.opacity > 0.01;
+    background: #0b0b0ed8;
+
+    animate opacity { duration: 280ms; easing: ease-out; }
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+
+        Rectangle {
+            width: 72px;
+            height: 72px;
+            x: (parent.width - self.width) / 2;
+            border-radius: 22px;
+            background: EthraTheme.accent;
+
+            Text {
+                text: "E";
+                color: #ffffff;
+                font-size: 34px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: "ETHRA";
+            color: #f4f4f6;
+            font-size: 22px;
+            font-weight: 800;
+            letter-spacing: 6px;
+            horizontal-alignment: center;
+        }
+
+        if status-text != "": Text {
+            text: status-text;
+            color: EthraTheme.text-muted;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+    }
+}

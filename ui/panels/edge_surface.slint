@@ -1,0 +1,67 @@
+import { EthraTheme } from "../theme/tokens.slint";
+
+// The attached edge is deliberately open: only the exposed contour is stroked.
+export component EdgeSurface inherits Rectangle {
+    in property <string> position: "right";
+    in property <length> radius: 20px;
+    in property <color> bg: EthraTheme.surface-bg;
+    background: transparent;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        border-top-left-radius: root.position == "left" ? 0px : root.radius;
+        border-bottom-left-radius: root.position == "left" ? 0px : root.radius;
+        border-top-right-radius: root.position == "left" ? root.radius : 0px;
+        border-bottom-right-radius: root.position == "left" ? root.radius : 0px;
+        background: root.bg;
+    }
+
+    // The ears extend outside the panel, into the screen edge.
+    Path {
+        x: root.position == "left" ? 0px : parent.width - root.radius;
+        y: -root.radius;
+        width: root.radius;
+        height: root.radius;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fill: root.bg;
+        MoveTo { x: root.position == "left" ? 0 : 100; y: 100; }
+        LineTo { x: root.position == "left" ? 100 : 0; y: 100; }
+        ArcTo { radius-x: 100; radius-y: 100; x: root.position == "left" ? 0 : 100; y: 0; sweep: root.position == "left"; }
+        Close {}
+    }
+    Path {
+        x: root.position == "left" ? 0px : parent.width - root.radius;
+        y: parent.height;
+        width: root.radius;
+        height: root.radius;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        fill: root.bg;
+        MoveTo { x: root.position == "left" ? 0 : 100; y: 0; }
+        LineTo { x: root.position == "left" ? 100 : 0; y: 0; }
+        ArcTo { radius-x: 100; radius-y: 100; x: root.position == "left" ? 0 : 100; y: 100; sweep: root.position != "left"; }
+        Close {}
+    }
+
+    Path {
+        x: 0px;
+        y: -root.radius;
+        width: parent.width;
+        height: parent.height + 2 * root.radius;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        fill: transparent;
+        stroke: EthraTheme.surface-border;
+        stroke-width: 1px;
+        MoveTo { x: root.position == "left" ? 0 : root.width / 1px; y: 0; }
+        ArcTo { radius-x: root.radius / 1px; radius-y: root.radius / 1px; x: root.position == "left" ? root.radius / 1px : (root.width - root.radius) / 1px; y: root.radius / 1px; sweep: root.position != "left"; }
+        LineTo { x: root.position == "left" ? (root.width - root.radius) / 1px : root.radius / 1px; y: root.radius / 1px; }
+        ArcTo { radius-x: root.radius / 1px; radius-y: root.radius / 1px; x: root.position == "left" ? root.width / 1px : 0; y: 2 * root.radius / 1px; sweep: root.position == "left"; }
+        LineTo { x: root.position == "left" ? root.width / 1px : 0; y: root.height / 1px; }
+        ArcTo { radius-x: root.radius / 1px; radius-y: root.radius / 1px; x: root.position == "left" ? (root.width - root.radius) / 1px : root.radius / 1px; y: (root.height + root.radius) / 1px; sweep: root.position == "left"; }
+        LineTo { x: root.position == "left" ? root.radius / 1px : (root.width - root.radius) / 1px; y: (root.height + root.radius) / 1px; }
+        ArcTo { radius-x: root.radius / 1px; radius-y: root.radius / 1px; x: root.position == "left" ? 0 : root.width / 1px; y: (root.height + 2 * root.radius) / 1px; sweep: root.position != "left"; }
+    }
+}

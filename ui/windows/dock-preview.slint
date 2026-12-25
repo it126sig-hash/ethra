@@ -1,0 +1,215 @@
+import { ScrollView } from "std-widgets.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+import { DockEntry } from "dock.slint";
+
+export struct DockPreviewRow {
+    title: string,
+    thumbnail: image,
+    has-thumbnail: bool,
+}
+
+component AppMark inherits Rectangle {
+    in property <DockEntry> app;
+    if app.has-icon: Image {
+        source: root.app.icon;
+        image-fit: contain;
+        width: parent.width;
+        height: parent.height;
+    }
+    if !app.has-icon: Text {
+        text: root.app.glyph;
+        font-size: root.height * 0.8;
+        font-weight: 700;
+        color: EthraTheme.accent;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component DockPreviewWindow inherits Window {
+    title: "Ethra Dock Preview";
+    no-frame: true;
+    background: transparent;
+    preferred-width: 276px;
+    preferred-height: 80px + min(4, rows.length) * 156px;
+
+    in property <DockEntry> app;
+    in property <[DockPreviewRow]> rows: [];
+    in property <bool> opened: false;
+    in property <length> anchor-y;
+    in property <float> progress: 0;
+    callback activate-window(int);
+
+    private property <string> app-key: app.key;
+    changed app-key => { list.content-y = 0px; }
+    changed opened => {
+        if self.opened { list.content-y = 0px; }
+    }
+
+    // Keep the left edge attached while the masked contents grow around the icon.
+    reveal := Rectangle {
+        x: 0;
+        y: root.anchor-y * (1 - root.progress);
+        width: root.width * root.progress;
+        height: root.height * root.progress;
+        clip: true;
+
+        // Overlap the panel by one pixel to cover fractional edge sampling.
+        Path {
+            x: 0;
+            y: 0;
+            width: 16px;
+            height: 17px;
+            commands: "M 0 0 Q 0 16 16 16 L 0 16 Z";
+            fill: #000;
+        }
+        Path {
+            x: 0;
+            y: parent.height - 17px;
+            width: 16px;
+            height: 17px;
+            commands: "M 0 0 L 16 0 Q 0 0 0 16 Z";
+            fill: #000;
+        }
+
+        Rectangle {
+            x: 0;
+            y: 16px;
+            width: max(0px, parent.width - 18px);
+            height: max(0px, parent.height - 32px);
+            border-top-right-radius: 20px;
+            border-bottom-right-radius: 20px;
+            background: #000;
+            drop-shadow-color: #0008;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-x: 3px;
+
+        }
+    }
+
+    // Keep interactive layout out of the animated clip and render at full size.
+    Rectangle {
+        x: 0;
+        y: 16px;
+        width: max(0px, root.width - 18px);
+        height: max(0px, root.height - 32px);
+        visible: root.opened && root.progress >= 1;
+
+        HorizontalLayout {
+            x: 15px;
+            y: 2px;
+            width: root.width - 48px;
+            height: 36px;
+            spacing: 8px;
+            alignment: start;
+            Rectangle {
+                width: 8px;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: #ff65ef;
+                    drop-shadow-color: #ff65efa0;
+                    drop-shadow-blur: 7px;
+                }
+            }
+            Text {
+                text: root.app.name;
+                max-width: 174px;
+                color: #fff;
+                font-size: 12px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                width: 22px;
+                Rectangle {
+                    height: 16px;
+                    border-radius: 8px;
+                    background: #181818;
+                    Text {
+                        text: root.rows.length;
+                        font-size: 10px;
+                        font-weight: 600;
+                        color: #aaa;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        Rectangle {
+            x: 12px;
+            y: 39px;
+            width: root.width - 42px;
+            height: 1px;
+            background: #191919;
+        }
+
+        list := ScrollView {
+            x: 13px;
+            y: 48px;
+            width: root.width - 44px;
+            height: max(0px, root.height - 80px);
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: as-needed;
+            VerticalLayout {
+                for row[index] in root.rows: Rectangle {
+                    height: 156px;
+                    Rectangle {
+                        y: 2px;
+                        width: parent.width;
+                        height: 140px;
+                        border-radius: 12px;
+                        background: touch.has-hover ? EthraTheme.item-selected-bg : #1b1a22;
+                        border-width: 1px;
+                        border-color: touch.has-hover ? EthraTheme.item-selected-border : #ffffff18;
+                        animate background, border-color { duration: 100ms; }
+
+                        Rectangle {
+                            x: 6px;
+                            y: 6px;
+                            width: parent.width - 12px;
+                            height: 104px;
+                            border-radius: 8px;
+                            background: #09090b;
+                            clip: true;
+                            if !row.has-thumbnail: AppMark {
+                                app: root.app;
+                                width: 36px;
+                                height: 36px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Image {
+                                width: parent.width;
+                                height: parent.height;
+                                source: row.thumbnail;
+                                image-fit: contain;
+                                opacity: row.has-thumbnail ? 1 : 0;
+                                animate opacity { duration: 120ms; easing: ease-out; }
+                            }
+                        }
+                        Text {
+                            x: 10px;
+                            y: 110px;
+                            width: parent.width - 20px;
+                            height: 30px;
+                            text: row.title;
+                            font-size: 10px;
+                            color: EthraTheme.text-secondary;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        touch := TouchArea {
+                            enabled: root.opened;
+                            mouse-cursor: pointer;
+                            clicked => { root.activate-window(index); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,79 @@
+export component ScreenCorners inherits Rectangle {
+    in property <bool> corners-enabled: true;
+    in property <length> corner-size: 26px;
+
+    visible: corners-enabled && corner-size > 0px;
+    background: transparent;
+
+    // Top-Left concave corner
+    Path {
+        x: 0px;
+        y: 0px;
+        width: corner-size;
+        height: corner-size;
+        fill: #000000;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+
+        MoveTo { x: 0; y: 0; }
+        LineTo { x: 100; y: 0; }
+        ArcTo { radius-x: 100; radius-y: 100; x: 0; y: 100; sweep: false; }
+        Close {}
+    }
+
+    // Top-Right concave corner
+    Path {
+        x: parent.width - corner-size;
+        y: 0px;
+        width: corner-size;
+        height: corner-size;
+        fill: #000000;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+
+        MoveTo { x: 100; y: 0; }
+        LineTo { x: 100; y: 100; }
+        ArcTo { radius-x: 100; radius-y: 100; x: 0; y: 0; sweep: false; }
+        Close {}
+    }
+
+    // Bottom-Left concave corner
+    Path {
+        x: 0px;
+        y: parent.height - corner-size;
+        width: corner-size;
+        height: corner-size;
+        fill: #000000;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+
+        MoveTo { x: 0; y: 100; }
+        LineTo { x: 0; y: 0; }
+        ArcTo { radius-x: 100; radius-y: 100; x: 100; y: 100; sweep: false; }
+        Close {}
+    }
+
+    // Bottom-Right concave corner
+    Path {
+        x: parent.width - corner-size;
+        y: parent.height - corner-size;
+        width: corner-size;
+        height: corner-size;
+        fill: #000000;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 100;
+        viewbox-height: 100;
+
+        MoveTo { x: 100; y: 100; }
+        LineTo { x: 0; y: 100; }
+        ArcTo { radius-x: 100; radius-y: 100; x: 100; y: 0; sweep: false; }
+        Close {}
+    }
+}

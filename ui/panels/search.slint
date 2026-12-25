@@ -1,0 +1,245 @@
+import { ListView } from "std-widgets.slint";
+import { AltTabRow } from "alttab.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+
+export component SearchPanel inherits Rectangle {
+    in property <bool> open;
+    in property <length> container-width;
+    in property <length> container-height;
+    in property <[AltTabRow]> rows;
+    in property <int> selected-index;
+    in property <string> empty-message;
+    in-out property <string> query;
+
+    callback select-row(int);
+    callback request-close();
+    callback search-changed(string);
+    callback navigate-delta(int);
+    callback confirm-current();
+
+    public function focus-search() {
+        input.focus();
+        results.content-y = 0px;
+    }
+
+    changed selected-index => {
+        if (open && selected-index >= 0 && selected-index < rows.length) {
+            results.ensure-row-visible(selected-index, ScrollBehavior.instant);
+        }
+    }
+
+    // Keep the input anchored while the result list grows upwards.
+    private property <length> row-height: 52px;
+    private property <length> available-height: max(68px, container-height - 94px);
+    private property <float> expansion: open ? 1 : 0;
+    animate expansion { duration: 220ms; easing: cubic-bezier(0.32, 0.72, 0, 1); }
+    // Let the capsule lead. Retarget list height independently as the query changes.
+    private property <float> reveal: open ? 1 : 0;
+    animate reveal { duration: 280ms; easing: cubic-bezier(0.36, 0, 0.12, 1); }
+    private property <length> list-height: min(max(1, min(7, rows.length)) * row-height + 16px, available-height);
+    animate list-height { duration: 170ms; easing: cubic-bezier(0.32, 0.72, 0, 1); }
+    width: min(480px, container-width - 32px);
+    height: matches.height + 8px * reveal + bar.height;
+    x: (container-width - self.width) / 2;
+    y: container-height - self.height - 18px;
+    opacity: min(1, expansion * 2);
+    visible: open || expansion > 0.01;
+
+    TouchArea { clicked => { input.focus(); } }
+
+    matches := Rectangle {
+        y: 0px;
+        width: root.width;
+        height: root.list-height * root.reveal;
+        clip: true;
+        opacity: root.reveal;
+        border-radius: min(22px, self.height / 2);
+        background: EthraTheme.notch-bg;
+        border-width: 1px;
+        border-color: EthraTheme.surface-border;
+
+        if root.rows.length == 0: Text {
+            text: root.empty-message;
+            color: EthraTheme.text-muted;
+            font-size: 13px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        results := ListView {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            // Keep navigation and scroll bounds stable during the opening reveal.
+            height: root.list-height - 16px;
+            opacity: root.rows.length > 0 ? 1 : 0;
+            animate opacity { duration: 120ms; easing: ease-out; }
+
+            for row[idx] in root.rows: Rectangle {
+                height: root.row-height;
+                border-radius: 14px;
+                background: idx == root.selected-index ? EthraTheme.item-selected-bg
+                    : hit.has-hover ? EthraTheme.group-bg-hover : transparent;
+                border-width: 1px;
+                border-color: idx == root.selected-index ? EthraTheme.item-selected-border : transparent;
+
+                hit := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select-row(idx); }
+                }
+
+                Rectangle {
+                    x: 10px;
+                    y: 9px;
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 10px;
+                    background: EthraTheme.group-bg;
+
+                    if row.has-icon: Image {
+                        x: 5px;
+                        y: 5px;
+                        width: 24px;
+                        height: 24px;
+                        source: row.icon;
+                        image-fit: contain;
+                    }
+                    if !row.has-icon: Text {
+                        text: row.initial;
+                        color: EthraTheme.text-primary;
+                        font-size: 15px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    x: 56px;
+                    width: parent.width - 96px;
+                    height: parent.height;
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        text: row.title;
+                        color: EthraTheme.text-primary;
+                        font-size: 13px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        text: row.app-name;
+                        color: EthraTheme.text-muted;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+
+                if idx == root.selected-index: Path {
+                    x: parent.width - 32px;
+                    y: 17px;
+                    width: 18px;
+                    height: 18px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    stroke: EthraTheme.accent;
+                    stroke-width: 1.5px;
+                    fill: transparent;
+                    commands: "M 20 5 V 14 H 4 M 10 8 L 4 14 L 10 20";
+                }
+            }
+        }
+    }
+
+    bar := Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height;
+        width: min(root.width, 136px + (root.width - 136px) * root.expansion);
+        height: 36px + 14px * root.expansion;
+        border-radius: self.height / 2;
+        clip: true;
+        background: EthraTheme.notch-bg;
+        border-width: 1px;
+        border-color: input.has-focus ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+
+        Path {
+            x: 17px;
+            y: (parent.height - self.height) / 2;
+            width: 20px;
+            height: 20px;
+            viewbox-width: 24;
+            viewbox-height: 24;
+            stroke: EthraTheme.accent;
+            stroke-width: 1.7px;
+            fill: transparent;
+            commands: "M 18 10.5 A 7.5 7.5 0 1 1 3 10.5 A 7.5 7.5 0 1 1 18 10.5 M 16 16 L 21.5 21.5";
+        }
+
+        Rectangle {
+            x: 48px;
+            width: max(0px, parent.width - 110px);
+            opacity: max(0, 2 * root.expansion - 1);
+            height: parent.height;
+            clip: true;
+
+            if root.query == "": Text {
+                text: "Search apps and windows";
+                color: EthraTheme.text-muted;
+                font-size: 15px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            input := TextInput {
+                width: parent.width;
+                height: parent.height;
+                vertical-alignment: center;
+                color: EthraTheme.text-primary;
+                font-size: 15px;
+                single-line: true;
+                enabled: root.open;
+                text <=> root.query;
+                edited => {
+                    results.content-y = 0px;
+                    root.search-changed(self.text);
+                }
+                accepted => { root.confirm-current(); }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape) {
+                        root.request-close();
+                        return accept;
+                    }
+                    if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                        root.navigate-delta(event.text == Key.DownArrow ? 1 : -1);
+                        return accept;
+                    }
+                    reject
+                }
+            }
+        }
+
+        Rectangle {
+            x: parent.width - 52px;
+            y: (parent.height - self.height) / 2;
+            opacity: root.expansion;
+            width: 36px;
+            height: 22px;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: EthraTheme.surface-border;
+            background: close-hit.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+            Text {
+                text: "Esc";
+                font-size: 11px;
+                color: EthraTheme.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            close-hit := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.request-close(); }
+            }
+        }
+    }
+}

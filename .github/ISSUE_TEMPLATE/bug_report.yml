@@ -1,0 +1,16 @@
+name: Bug report
+description: Report a reproducible Ethra problem
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Ethra and Windows version
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Expected behavior and steps to reproduce
+      description: Remove personal paths, credentials, settings and sensitive logs.
+    validations:
+      required: true

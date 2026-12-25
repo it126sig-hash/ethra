@@ -1,0 +1,91 @@
+import { ScrollView } from "std-widgets.slint";
+
+export component DockMenu inherits Window {
+    title: "Ethra";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    width: 242px;
+    height: 126px;
+    forward-focus: keys;
+    in property <[string]> actions;
+    in property <[string]> targets;
+    in property <bool> application;
+    private property <bool> picking;
+    private property <int> current;
+    private property <[string]> labels: picking ? targets : actions;
+    callback choose(int);
+    public function reset-menu() {
+        root.picking = false;
+        root.current = -1;
+        list.content-y = 0px;
+        keys.focus();
+    }
+    function disabled(i: int) -> bool {
+        return root.application && !root.picking && i == 1 && root.targets.length == 0;
+    }
+    function select-row(i: int) {
+        if i < 0 || root.disabled(i) { return; }
+        if root.picking {
+            if i == 0 { root.reset-menu(); }
+            else { root.choose(i + 2); }
+        } else if root.application && i == 1 && root.targets.length > 2 {
+            root.picking = true;
+            root.current = -1;
+            list.content-y = 0px;
+        } else { root.choose(root.application && i > 0 ? 4 - i : i + 1); }
+    }
+    Rectangle {
+        background: #000;
+        border-radius: 12px;
+        border-color: #ffffff32;
+        border-width: 1px;
+    }
+    keys := FocusScope {
+        width: root.width;
+        height: root.height;
+        key-pressed(event) => {
+            if event.text == Key.Escape { root.choose(0); return accept; }
+            if event.text == Key.LeftArrow && root.picking { root.reset-menu(); return accept; }
+            if event.text == Key.Return { root.select-row(root.current); return accept; }
+            if event.text == Key.DownArrow || event.text == Key.UpArrow {
+                root.current = event.text == Key.DownArrow
+                    ? (root.current + 1 >= root.labels.length ? 0 : root.current + 1)
+                    : (root.current <= 0 ? root.labels.length - 1 : root.current - 1);
+                if root.disabled(root.current) { root.current = event.text == Key.DownArrow ? 2 : 0; }
+                list.content-y = -max(0, root.current - 2) * 38px;
+                return accept;
+            }
+            reject
+        }
+        list := ScrollView {
+            x: 6px; y: 6px;
+            width: parent.width - 12px;
+            height: parent.height - 12px;
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: always-off;
+            content-width: self.width;
+            content-height: root.labels.length * 38px;
+            for label[i] in root.labels: Rectangle {
+                y: i * 38px;
+                width: list.width;
+                height: 38px;
+                border-radius: 7px;
+                background: root.current == i ? #303030 : transparent;
+                Text {
+                    x: 12px; width: parent.width - 24px;
+                    text: label;
+                    color: root.disabled(i) ? #888 : white;
+                    font-size: 15px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TouchArea {
+                    enabled: !root.disabled(i);
+                    moved => { root.current = i; }
+                    clicked => { root.select-row(i); }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "ethra-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ab_glyph = "0.2.33"
+ethra-core = { path = "../ethra-core" }
+ethra-updater = { path = "../ethra-updater" }
+tempfile = "3"
+ethra-win32 = { path = "../ethra-win32" }
+rfd.workspace = true
+serde_json.workspace = true
+slint = { workspace = true, features = ["unstable-winit-030", "renderer-femtovg-wgpu"] }
+tray-icon = { version = "=0.25.1", default-features = false }
+windows = { workspace = true, features = ["Win32_System_UpdateAgent"] }
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing = { version = "=1.19.1", features = ["renderer-software"] }

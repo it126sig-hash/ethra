@@ -1,0 +1,932 @@
+import { ScrollView, Slider } from "std-widgets.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+import { DockQuickIcon } from "dock-quick-icons.slint";
+
+export struct DockSystemRow {
+    id: string,
+    title: string,
+    detail: string,
+    active: bool,
+    actionable: bool,
+    secured: bool,
+    saved: bool,
+    direct: bool,
+}
+
+struct PanelTab {
+    id: int,
+    title: string,
+    icon: image,
+}
+
+export struct DockTrayEntry {
+    id: string,
+    name: string,
+    icon: image,
+    glyph: string,
+}
+
+component PanelButton inherits Rectangle {
+    in property <string> label;
+    in property <string> caption;
+    in property <image> icon;
+    in property <string> vector-icon;
+    in property <bool> selected;
+    in property <bool> filled;
+    in property <bool> enabled: true;
+    callback activate();
+
+    min-width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: root.selected ? EthraTheme.accent-soft
+        : touch.has-hover ? #202020 : root.filled ? #131313 : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.activate(); } }
+
+    if root.icon.width > 0: Image {
+        width: 14px;
+        height: 14px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        colorize: root.selected ? EthraTheme.accent : root.enabled ? #ffffffb8 : #ffffff48;
+    }
+    if root.vector-icon != "": DockQuickIcon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        kind: root.vector-icon;
+        tint: root.selected ? EthraTheme.accent : root.enabled ? #ffffffb8 : #ffffff48;
+    }
+    if root.caption != "": Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.caption;
+        color: root.selected ? EthraTheme.accent : root.enabled ? #ffffffd6 : #ffffff48;
+        font-size: 11px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+}
+
+component RadioToggle inherits Rectangle {
+    in property <string> label;
+    in property <bool> checked;
+    callback activate();
+
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    background: root.checked ? EthraTheme.accent : touch.has-hover ? #424242 : #303030;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.activate(); }
+
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        x: root.checked ? 16px : 2px;
+        y: 2px;
+        border-radius: 7px;
+        background: #ffffff;
+        animate x { duration: 110ms; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+}
+
+component RowCard inherits Rectangle {
+    in property <DockSystemRow> item;
+    in property <image> icon;
+    in property <string> vector-icon;
+    callback activate();
+
+    height: root.item.detail == "" ? 34px : 38px;
+    border-radius: 9px;
+    background: root.item.active ? EthraTheme.accent-soft
+        : row-touch.has-hover ? #1b1b1b : #101010;
+    border-width: 1px;
+    border-color: root.item.active ? EthraTheme.accent : #ffffff0d;
+    accessible-role: button;
+    accessible-enabled: root.item.actionable;
+    accessible-label: root.item.title + (root.item.detail == "" ? "" : ", " + root.item.detail);
+    accessible-action-default => { if (root.item.actionable) { root.activate(); } }
+
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 9px;
+        spacing: 9px;
+        Rectangle {
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: #ffffff0c;
+            if root.icon.width > 0: Image {
+                width: 13px;
+                height: 13px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
+                colorize: root.item.active ? EthraTheme.accent : #ffffffcc;
+            }
+            if root.vector-icon != "": DockQuickIcon {
+                width: 13px;
+                height: 13px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                kind: root.vector-icon;
+                tint: root.item.active ? EthraTheme.accent : #ffffffcc;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.title;
+                color: #ffffff;
+                font-size: 12px;
+                font-weight: root.item.active ? 700 : 600;
+                overflow: elide;
+            }
+            if root.item.detail != "": Text {
+                text: root.item.detail;
+                color: #ffffffa8;
+                font-size: 10px;
+                overflow: elide;
+            }
+        }
+        if root.item.secured: Rectangle {
+            width: 12px;
+            height: 14px;
+            Rectangle {
+                x: 4px;
+                y: 2px;
+                width: 5px;
+                height: 6px;
+                border-radius: 2px;
+                border-width: 1px;
+                border-color: #ffffff89;
+            }
+            Rectangle {
+                x: 2px;
+                y: 6px;
+                width: 9px;
+                height: 6px;
+                border-radius: 1px;
+                border-width: 1px;
+                border-color: #ffffff89;
+                background: #121212;
+            }
+        }
+    }
+    row-touch := TouchArea {
+        enabled: root.item.actionable;
+        mouse-cursor: pointer;
+        clicked => { root.activate(); }
+    }
+}
+
+component SettingLevel inherits Rectangle {
+    in property <string> label;
+    in property <int> level;
+    in property <image> icon;
+    callback change(int);
+
+    changed level => { slider.value = Math.max(0, root.level); }
+    height: 47px;
+    background: #131313;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: #ffffff0d;
+    VerticalLayout {
+        alignment: center;
+        padding-left: 9px;
+        padding-right: 9px;
+        HorizontalLayout {
+            height: 17px;
+            spacing: 6px;
+            Image { width: 14px; height: 14px; source: root.icon; colorize: #ffffffcc; }
+            Text { text: root.label; color: #ffffffdc; horizontal-stretch: 1; font-size: 11px; }
+            Text {
+                text: root.level >= 0 ? Math.round(slider.value) + "%" : "Unavailable";
+                color: #ffffffa8;
+                font-size: 10px;
+            }
+        }
+        slider := Slider {
+            height: 19px;
+            minimum: 0;
+            maximum: 100;
+            step: 1;
+            value: Math.max(0, root.level);
+            enabled: root.level >= 0;
+            accessible-label: root.label;
+            changed(value) => { root.change(Math.round(value)); }
+        }
+    }
+}
+
+component TrayTile inherits Rectangle {
+    in property <DockTrayEntry> entry;
+    out property <bool> hovered: touch.has-hover;
+    callback activate(bool);
+    height: 36px;
+    background: transparent;
+    accessible-role: button;
+    accessible-label: root.entry.name;
+    accessible-action-default => { root.activate(false); }
+
+    if root.entry.icon.width > 0: Image {
+        width: root.hovered ? 16px : 14px;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.entry.icon;
+        image-fit: contain;
+    }
+    if root.entry.icon.width == 0: Text {
+        text: root.entry.glyph;
+        color: root.hovered ? EthraTheme.accent : #ffffffd9;
+        font-size: 14px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        private property <bool> right-pressed;
+        mouse-cursor: pointer;
+        clicked => { root.activate(false); }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.cancel) {
+                self.right-pressed = false;
+            }
+            if (event.button == PointerEventButton.right) {
+                if (event.kind == PointerEventKind.down) {
+                    self.right-pressed = true;
+                }
+                if (event.kind == PointerEventKind.up) {
+                    if (self.right-pressed && self.has-hover) {
+                        self.right-pressed = false;
+                        root.activate(true);
+                    }
+                    self.right-pressed = false;
+                }
+            }
+        }
+    }
+}
+
+export component DockQuickPanelWindow inherits Window {
+    title: "Ethra Dock quick panel";
+    no-frame: true;
+    background: transparent;
+    preferred-width: root.panel-width;
+    min-width: 228px;
+    preferred-height: root.panel-height;
+    min-height: 162px;
+    // Keep enough width for the shared navigation and header, not phantom icon slots.
+    out property <length> panel-width: root.tab == 5
+        ? clamp(50px + min(7, root.tray-apps.length) * 40px, 280px, 338px) : root.tab == 6 ? 280px : 338px;
+    out property <int> tray-columns: max(1, min(7, Math.floor((root.width - 50px) / 40px)));
+    out property <int> tray-rows: Math.ceil(root.tray-apps.length / root.tray-columns);
+    private property <length> tray-grid-height: max(0px, root.tray-rows * 40px - 4px);
+    out property <length> panel-height: root.tab <= 1
+        ? min(486px, 177px + max(1, root.rows.length) * 45px
+            + (root.selected-id != "" ? 33px : 0px) + (root.status-message != "" ? 36px : 0px))
+        : root.tab == 2 ? min(428px, (root.battery-percent < 0 ? 216px : 248px) + max(1, root.rows.length) * 41px) : root.tab == 3 ? 358px : root.tab == 5 ? min(430px, 141px
+            + (root.tray-apps.length == 0 ? 30px : root.tray-grid-height + 23px)
+            + (root.tray-apps.length > 0 && root.tray-message != "" ? 36px : 0px)
+            + (root.status-message != "" ? 36px : 0px)) : root.tab == 6 ? min(520px, 165px + max(1, root.start-folders.length) * 41px + 82px + (root.start-reboot-required ? 41px : 0px) + (root.status-message != "" ? 36px : 0px)) : 498px;
+
+    in property <float> progress: 1;
+    in property <length> anchor-y;
+    in property <int> tab: 3;
+    in property <bool> wifi-enabled;
+    in property <bool> bluetooth-enabled;
+    in property <string> wifi-name;
+    in property <[DockSystemRow]> wifi-rows;
+    in property <[DockSystemRow]> bluetooth-rows;
+    in property <[string]> bluetooth-kinds;
+    in property <[DockSystemRow]> power-rows;
+    in property <string> wifi-message;
+    in property <string> bluetooth-message;
+    in property <string> power-message;
+    in property <string> status-message;
+    in property <int> battery-percent: -1;
+    in property <bool> battery-charging;
+    in property <int> volume: -1;
+    in property <int> brightness: -1;
+    in property <string> calendar-label;
+    in property <string> calendar-clock;
+    in property <[int]> calendar-days;
+    in property <int> calendar-today;
+    in property <[int]> holiday-markers;
+    in property <string> holiday-summary;
+    in property <[DockTrayEntry]> tray-apps;
+    in property <string> tray-message;
+    in property <[DockSystemRow]> start-folders;
+    in property <bool> start-loading;
+    in property <bool> start-reboot-required;
+    in property <string> start-confirm;
+    in property <bool> start-busy;
+    callback start-folder(string);
+    callback start-unpin(string);
+    callback start-action(string);
+    callback select-tab(int);
+    callback close-panel();
+    callback action(string);
+    callback activate-row(int, string, string);
+    in-out property <string> selected-id;
+    private property <bool> confirming;
+    changed selected-id => { root.confirming = false; }
+    callback change-volume(int);
+    callback change-brightness(int);
+    callback shift-month(int);
+    callback tray-activate(string, bool);
+
+    private property <[PanelTab]> tabs: [
+        { id: 0, title: "Bluetooth", icon: @image-url("../assets/icons/bluetooth.svg") },
+        { id: 1, title: "Wi-Fi", icon: @image-url("../assets/icons/wifi.svg") },
+        { id: 2, title: "Battery" },
+        { id: 3, title: "Control Center", icon: @image-url("../assets/icons/sliders.svg") },
+        { id: 5, title: "System Tray" },
+        { id: 4, title: "Calendar", icon: @image-url("../assets/icons/calendar.svg") },
+    ];
+    private property <[DockSystemRow]> rows: root.tab == 0 ? root.bluetooth-rows
+        : root.tab == 1 ? root.wifi-rows : root.power-rows;
+    private property <string> message: root.tab == 0 ? root.bluetooth-message
+        : root.tab == 1 ? root.wifi-message : root.power-message;
+    private property <DockTrayEntry> hovered-tray-entry;
+    changed tab => {
+        panel-scroll.content-y = 0px;
+        root.hovered-tray-entry = {};
+    }
+    changed tray-apps => { root.hovered-tray-entry = {}; }
+
+    // Start is flush against the monitor top; other tabs retain both ears.
+    private property <length> top-ear: root.tab == 6 ? 0px : 16px;
+    // Match the app preview contour where the window joins the rail.
+    Rectangle {
+        x: 0;
+        y: root.tab == 6 ? 0px : root.anchor-y * (1 - root.progress);
+        width: root.width * root.progress;
+        height: root.height * root.progress;
+        clip: true;
+
+        if root.tab != 6: Path {
+            x: 0;
+            y: 0;
+            width: 16px;
+            height: 17px;
+            commands: "M 0 0 Q 0 16 16 16 L 0 16 Z";
+            fill: #000;
+        }
+        Path {
+            x: 0;
+            y: parent.height - 17px;
+            width: 16px;
+            height: 17px;
+            commands: "M 0 0 L 16 0 Q 0 0 0 16 Z";
+            fill: #000;
+        }
+        Rectangle {
+            x: 0;
+            y: root.top-ear;
+            width: max(0px, parent.width - 18px);
+            height: max(0px, parent.height - root.top-ear - 16px);
+            border-top-right-radius: root.tab == 6 ? 0px : 20px;
+            border-bottom-right-radius: 20px;
+            background: #000;
+            drop-shadow-color: #0008;
+            drop-shadow-blur: 14px;
+            drop-shadow-offset-x: 3px;
+        }
+    }
+
+    Rectangle {
+        x: 0;
+        y: root.top-ear;
+        width: max(0px, root.width - 18px);
+        height: max(0px, root.height - root.top-ear - 16px);
+        visible: root.progress >= 1;
+
+        VerticalLayout {
+            if root.tab != 6: VerticalLayout {
+                height: 44px;
+                alignment: center;
+                HorizontalLayout {
+                    height: 26px;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 6px;
+                    for entry in root.tabs: PanelButton {
+                        width: 26px;
+                        label: entry.title;
+                        icon: entry.icon;
+                        vector-icon: entry.id == 2 ? "battery" : entry.id == 5 ? "grid" : "";
+                        selected: root.tab == entry.id;
+                        activate => { root.select-tab(entry.id); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    PanelButton {
+                        width: 26px;
+                        label: "Close";
+                        icon: @image-url("../assets/icons/x.svg");
+                        activate => { root.close-panel(); }
+                    }
+                }
+            }
+            if root.tab == 6: HorizontalLayout {
+                height: 40px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 6px;
+                Text {
+                    text: "START";
+                    color: #fff;
+                    font-size: 12px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle { height: 1px; background: #ffffff14; }
+
+            if root.tab == 5: VerticalLayout {
+                height: 40px;
+                alignment: center;
+                HorizontalLayout {
+                    height: 26px;
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 6px;
+                    Text {
+                        text: "SYSTEM TRAY";
+                        color: #fff;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: tray-count.preferred-width + 10px;
+                        height: 16px;
+                        border-radius: 8px;
+                        background: EthraTheme.accent-soft;
+                        tray-count := Text {
+                            text: root.tray-apps.length + (root.tray-apps.length == 1 ? " app" : " apps");
+                            color: EthraTheme.accent;
+                            font-size: 9px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    PanelButton {
+                        width: 26px;
+                        label: "Refresh system tray";
+                        vector-icon: "refresh";
+                        activate => { root.action("tray-refresh"); }
+                    }
+                    PanelButton {
+                        width: 26px;
+                        label: "Windows taskbar settings";
+                        vector-icon: "external";
+                        activate => { root.action("tray-settings"); }
+                    }
+                }
+            }
+
+            if root.tab <= 1: HorizontalLayout {
+                height: 36px;
+                padding-top: 9px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 6px;
+                Text {
+                    text: root.tab == 0 ? "Bluetooth" : "Wi-Fi";
+                    color: #ffffff;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                PanelButton {
+                    width: 26px;
+                    label: root.tab == 0 ? "Add device" : "Scan for networks";
+                    vector-icon: root.tab == 0 ? "add" : "refresh";
+                    enabled: root.tab == 0 ? root.bluetooth-enabled : root.wifi-enabled;
+                    activate => { root.action(root.tab == 0 ? "bluetooth-add" : "wifi-scan"); }
+                }
+                VerticalLayout {
+                    width: 32px;
+                    alignment: center;
+                    RadioToggle {
+                        label: root.tab == 0 ? "Bluetooth" : "Wi-Fi";
+                        checked: root.tab == 0 ? root.bluetooth-enabled : root.wifi-enabled;
+                        activate => { root.action(root.tab == 0 ? "bluetooth-toggle" : "wifi-toggle"); }
+                    }
+                }
+            }
+            panel-scroll := ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 7px;
+
+                    if root.status-message != "": Text {
+                        text: root.status-message;
+                        color: #ffffffb8;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+
+                    if root.tab == 6: VerticalLayout {
+                        spacing: 7px;
+                        Text { text: "FOLDERS"; height: 16px; color: #ffffffa8; font-size: 10px; font-weight: 700; }
+                        if root.start-folders.length == 0: Text {
+                            height: 28px;
+                            text: root.start-loading ? "Loading folders..." : "No folders available";
+                            font-size: 12px; color: #ffffffa8;
+                        }
+                        for folder in root.start-folders: HorizontalLayout {
+                            spacing: 5px;
+                            RowCard {
+                                item: { id: folder.id, title: folder.title, actionable: !root.start-busy && root.start-confirm == "" };
+                                vector-icon: "folder";
+                                horizontal-stretch: 1;
+                                activate => { root.start-folder(folder.id); }
+                            }
+                            if folder.saved: PanelButton {
+                                width: 26px;
+                                label: "Unpin " + folder.title;
+                                icon: @image-url("../assets/icons/x.svg");
+                                enabled: !root.start-busy && root.start-confirm == "";
+                                activate => { root.start-unpin(folder.id); }
+                            }
+                        }
+                        RowCard {
+                            item: { title: "Pin folder...", actionable: !root.start-busy && root.start-confirm == "" };
+                            vector-icon: "add";
+                            activate => { root.start-action("pin"); }
+                        }
+                        Rectangle { height: 1px; background: #ffffff14; }
+                        Text { text: "POWER"; height: 16px; color: #ffffffa8; font-size: 10px; font-weight: 700; }
+                        if root.start-confirm == "": RowCard {
+                            item: { title: "Shut down", actionable: !root.start-busy };
+                            vector-icon: "shutdown";
+                            activate => { root.start-action("shutdown"); }
+                        }
+                        if root.start-confirm == "": RowCard {
+                            item: { title: "Restart", actionable: !root.start-busy };
+                            vector-icon: "refresh";
+                            activate => { root.start-action("restart"); }
+                        }
+                        if root.start-confirm != "": VerticalLayout {
+                            spacing: 7px;
+                            Text {
+                                text: root.start-confirm + " this PC? Save your work first.";
+                                color: #ffffff; font-size: 12px; wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 7px;
+                                PanelButton {
+                                    label: "Cancel"; caption: self.label; filled: true;
+                                    horizontal-stretch: 1;
+                                    activate => { root.start-action("cancel"); }
+                                }
+                                PanelButton {
+                                    label: "Confirm " + root.start-confirm; caption: root.start-confirm;
+                                    filled: true; selected: true; horizontal-stretch: 1;
+                                    enabled: !root.start-busy;
+                                    activate => { root.start-action("confirm"); }
+                                }
+                            }
+                        }
+                        if root.start-reboot-required && root.start-confirm == "": RowCard {
+                            item: { title: "Windows Update", detail: "Restart required", actionable: !root.start-busy };
+                            vector-icon: "settings";
+                            activate => { root.start-action("update"); }
+                        }
+                    }
+                    if root.tab <= 2: VerticalLayout {
+                        spacing: 7px;
+                        if root.tab == 2: parent-card := Rectangle {
+                            height: root.battery-percent < 0 ? 42px : 74px;
+                            border-radius: 12px;
+                            background: #151515;
+                            private property <color> tone: root.battery-charging ? #65d49b
+                                : root.battery-percent <= 20 ? #ff936d : EthraTheme.accent;
+                            VerticalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    DockQuickIcon {
+                                        width: 18px;
+                                        height: 18px;
+                                        kind: root.battery-charging ? "charging" : "battery";
+                                        tint: root.battery-percent < 0 ? #ffffff88 : parent-card.tone;
+                                    }
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                        text: root.battery-percent < 0 ? "Battery unavailable"
+                                            : root.battery-charging ? (root.battery-percent == 100 ? "Fully charged" : "Plugged in")
+                                            : root.battery-percent <= 20 ? "Low battery" : "On battery";
+                                        color: #ffffffcc;
+                                        font-size: 12px;
+                                        overflow: elide;
+                                    }
+                                    if root.battery-percent >= 0: Text {
+                                        text: root.battery-percent + "%";
+                                        color: white;
+                                        font-weight: 700;
+                                        font-size: 22px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                if root.battery-percent >= 0: Rectangle {
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: #ffffff1a;
+                                    Rectangle {
+                                        x: 0;
+                                        width: parent.width * root.battery-percent / 100;
+                                        height: parent.height;
+                                        border-radius: 3px;
+                                        background: parent-card.tone;
+                                    }
+                                }
+                            }
+                        }
+                        if root.tab == 2: Text {
+                            height: 20px;
+                            text: "Power plans";
+                            color: #ffffffa8;
+                            font-size: 11px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        if root.message != "": Text {
+                            text: root.message;
+                            color: #ffffffa8;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                        for item[index] in root.rows: VerticalLayout {
+                            spacing: 7px;
+                            RowCard {
+                                item: item;
+                                // Unknown Bluetooth devices keep the Bluetooth mark.
+                                private property <string> device-kind: index < root.bluetooth-kinds.length
+                                    ? root.bluetooth-kinds[index] : "";
+                                private property <bool> known-device: device-kind == "audio" || device-kind == "phone"
+                                    || device-kind == "computer" || device-kind == "keyboard" || device-kind == "mouse"
+                                    || device-kind == "gamepad" || device-kind == "wearable";
+                                icon: root.tab == 1 ? @image-url("../assets/icons/wifi.svg")
+                                    : root.tab == 0 && !known-device ? @image-url("../assets/icons/bluetooth.svg") : @image-url("");
+                                vector-icon: root.tab == 0 ? (known-device ? device-kind : "")
+                                    : root.tab == 2 ? (item.active ? "check" : "power") : "";
+                                activate => {
+                                    if root.tab == 2 { root.activate-row(root.tab, item.id, "power"); }
+                                    else { root.selected-id = root.selected-id == item.id ? "" : item.id; }
+                                }
+                            }
+                            if root.tab <= 1 && root.selected-id == item.id: HorizontalLayout {
+                                spacing: 6px;
+                                PanelButton {
+                                    label: root.confirming ? "Cancel" : item.active ? "Disconnect" : "Connect";
+                                    caption: self.label;
+                                    filled: true;
+                                    activate => {
+                                        if root.confirming { root.confirming = false; }
+                                        else { root.activate-row(root.tab, item.id, item.active ? "disconnect" : "connect"); }
+                                    }
+                                }
+                                if item.saved: PanelButton {
+                                    label: root.confirming ? "Confirm forget" : "Forget";
+                                    caption: self.label;
+                                    selected: root.confirming;
+                                    filled: true;
+                                    activate => {
+                                        if root.confirming { root.activate-row(root.tab, item.id, "forget"); }
+                                        else { root.confirming = true; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.tab == 3: VerticalLayout {
+                        spacing: 7px;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            RowCard {
+                                item: {
+                                    title: "Wi-Fi",
+                                    detail: !root.wifi-enabled ? "Off" : root.wifi-name != "" ? root.wifi-name : "On",
+                                    active: root.wifi-enabled,
+                                    actionable: true,
+                                };
+                                icon: @image-url("../assets/icons/wifi.svg");
+                                activate => { root.select-tab(1); }
+                            }
+                            RowCard {
+                                item: { title: "Bluetooth", detail: root.bluetooth-enabled ? "On" : "Off", active: root.bluetooth-enabled, actionable: true };
+                                icon: @image-url("../assets/icons/bluetooth.svg");
+                                activate => { root.select-tab(0); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            RowCard {
+                                item: { title: "Focus", detail: "Windows", actionable: true };
+                                vector-icon: "focus";
+                                activate => { root.action("focus"); }
+                            }
+                            RowCard {
+                                item: { title: "Settings", detail: "System", actionable: true };
+                                vector-icon: "settings";
+                                activate => { root.action("settings"); }
+                            }
+                        }
+                        SettingLevel {
+                            label: "Volume";
+                            level: root.volume;
+                            icon: @image-url("../assets/icons/volume-2.svg");
+                            change(value) => { root.change-volume(value); }
+                        }
+                        SettingLevel {
+                            label: "Brightness";
+                            level: root.brightness;
+                            icon: @image-url("../assets/icons/sun.svg");
+                            change(value) => { root.change-brightness(value); }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            PanelButton {
+                                label: "Task Manager";
+                                caption: "Task Manager";
+                                filled: true;
+                                activate => { root.action("task-manager"); }
+                            }
+                            PanelButton {
+                                label: "Control Panel";
+                                caption: "Control Panel";
+                                filled: true;
+                                activate => { root.action("control-panel"); }
+                            }
+                        }
+                    }
+
+                    if root.tab == 4: VerticalLayout {
+                        spacing: 7px;
+                        Text {
+                            height: 33px;
+                            text: root.calendar-clock;
+                            color: #ffffff;
+                            font-size: 29px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            height: 30px;
+                            spacing: 5px;
+                            Text {
+                                text: root.calendar-label;
+                                color: #ffffff;
+                                font-size: 15px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            PanelButton { width: 45px; label: "Today"; caption: "Today"; filled: true; activate => { root.action("today"); } }
+                            PanelButton { width: 26px; label: "Previous month"; vector-icon: "previous"; activate => { root.shift-month(-1); } }
+                            PanelButton { width: 26px; label: "Next month"; vector-icon: "next"; activate => { root.shift-month(1); } }
+                        }
+                        HorizontalLayout {
+                            height: 20px;
+                            spacing: 2px;
+                            for name in ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]: Text {
+                                text: name;
+                                color: #ffffffa8;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        GridLayout {
+                            spacing: 2px;
+                            for day[index] in root.calendar-days: Rectangle {
+                                row: index / 7;
+                                col: Math.mod(index, 7);
+                                height: 30px;
+                                border-radius: 8px;
+                                background: day > 0 && day == root.calendar-today ? EthraTheme.accent-soft : transparent;
+                                border-width: day > 0 && day == root.calendar-today ? 1px : 0px;
+                                border-color: EthraTheme.accent;
+                                Text {
+                                    text: day == 0 ? "" : day;
+                                    private property <int> marker: day > 0 && day < root.holiday-markers.length ? root.holiday-markers[day] : 0;
+                                    color: marker == 1 ? #ff9292 : marker == 2 ? #ffd188
+                                        : day == root.calendar-today ? EthraTheme.accent : #ffffffdc;
+                                    font-size: 12px;
+                                    font-weight: day == root.calendar-today ? 700 : 500;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        Rectangle { height: 1px; background: #ffffff18; }
+                        Text {
+                            text: root.holiday-summary;
+                            font-size: 11px;
+                            color: #ffffffcf;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.tab == 5 && root.tray-apps.length == 0: Text {
+                        text: root.tray-message != "" ? root.tray-message : "No tray apps found";
+                        color: #ffffffa8;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.tab == 5 && root.tray-apps.length > 0: Rectangle {
+                        height: root.tray-grid-height;
+                        for entry[index] in root.tray-apps: TrayTile {
+                            // Center even the last partial row; no dummy cells.
+                            private property <int> row-start: Math.floor(index / root.tray-columns) * root.tray-columns;
+                            private property <int> row-count: min(root.tray-columns, root.tray-apps.length - self.row-start);
+                            width: 36px;
+                            x: max(0px, (parent.width - (self.row-count * 40px - 4px)) / 2)
+                                + Math.mod(index, root.tray-columns) * 40px;
+                            y: Math.floor(index / root.tray-columns) * 40px;
+                            entry: entry;
+                            activate(context-menu) => { root.tray-activate(entry.id, context-menu); }
+                            changed hovered => {
+                                if (self.hovered) {
+                                    root.hovered-tray-entry = entry;
+                                } else if (root.hovered-tray-entry.id == entry.id) {
+                                    root.hovered-tray-entry = {};
+                                }
+                            }
+                        }
+                    }
+                    if root.tab == 5 && root.tray-apps.length > 0 && root.tray-message != "": Text {
+                        text: root.tray-message;
+                        color: #ffffffa8;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            if root.tab <= 2: HorizontalLayout {
+                height: 36px;
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 10px;
+                settings-link := PanelButton {
+                    label: root.tab == 0 ? "More Bluetooth settings"
+                        : root.tab == 1 ? "More Wi-Fi settings" : "Battery & power settings";
+                    caption: settings-link.label;
+                    filled: true;
+                    activate => {
+                        root.action(root.tab == 0 ? "bluetooth-settings"
+                            : root.tab == 1 ? "wifi-settings" : "power-settings");
+                    }
+                }
+            }
+            if root.tab == 5 && root.tray-apps.length > 0: HorizontalLayout {
+                height: 23px;
+                padding-left: 12px;
+                padding-right: 12px;
+                Text {
+                    text: root.hovered-tray-entry.name;
+                    color: #ffffffbd;
+                    font-size: 11px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+}

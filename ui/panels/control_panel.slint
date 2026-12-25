@@ -1,0 +1,922 @@
+import { ScrollView } from "std-widgets.slint";
+import { EthraTheme } from "../theme/tokens.slint";
+
+export struct ControlWifiEntry {
+    ssid: string,
+    signal: int,
+    connected: bool,
+    secured: bool,
+}
+
+export struct ControlBtEntry {
+    name: string,
+    connected: bool,
+    address: string,
+}
+
+component LevelTrack inherits Rectangle {
+    in property <bool> available;
+    in property <int> percent;
+    in property <color> accent;
+    callback set-level(int);
+    horizontal-stretch: 1;
+    height: 40px;
+
+    Rectangle {
+        y: 17px;
+        width: parent.width;
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff1f;
+        Rectangle {
+            x: 0px;
+            width: parent.width * (root.available ? root.percent / 100.0 : 0.0);
+            height: parent.height;
+            border-radius: 3px;
+            background: root.accent;
+        }
+    }
+
+    if root.available && (track-touch.has-hover || track-touch.pressed): Rectangle {
+        width: track-touch.pressed ? 12px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
+        x: parent.width * root.percent / 100.0 - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        background: EthraTheme.text-primary;
+    }
+
+    track-touch := TouchArea {
+        mouse-cursor: root.available ? MouseCursor.pointer : MouseCursor.default;
+        property <bool> dragging;
+        function submit-position() {
+            if (root.available) {
+                root.set-level(Math.round(clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0) * 100));
+            }
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
+            } else if (ev.button == PointerEventButton.left) {
+                if (ev.kind == PointerEventKind.down) {
+                    self.dragging = root.available;
+                    self.submit-position();
+                } else if (ev.kind == PointerEventKind.up && self.dragging) {
+                    self.submit-position();
+                    self.dragging = false;
+                }
+            }
+        }
+        moved => {
+            if (self.dragging) { self.submit-position(); }
+        }
+        scroll-event(ev) => {
+            if (root.available && ev.delta-y != 0px) {
+                root.set-level(clamp(root.percent + (ev.delta-y > 0px ? 4 : -4), 0, 100));
+            }
+            accept
+        }
+    }
+}
+
+export component ControlPanel inherits Rectangle {
+    in property <bool> wifi-enabled: false;
+    in property <string> wifi-status-label: "Off";
+    in property <[ControlWifiEntry]> wifi-networks;
+    in property <bool> bt-enabled: false;
+    in property <string> bt-status-label: "Off";
+    in property <[ControlBtEntry]> bt-devices;
+    in property <bool> volume-available;
+    in property <bool> brightness-available;
+    in-out property <float> volume-fraction: 0.5;
+    in property <bool> volume-muted: false;
+    in-out property <int> brightness-percent: 50;
+    in property <int> cpu-percent: 0;
+    in property <int> ram-percent: 0;
+    in property <int> battery-percent: 100;
+
+    in-out property <string> subview: "main";
+
+    callback toggle-wifi();
+    callback scan-wifi();
+    callback connect-wifi(string);
+    callback toggle-bluetooth();
+    callback refresh-bluetooth();
+    callback toggle-bt-device(string);
+    callback set-volume(float);
+    callback set-brightness(int);
+
+    background: transparent;
+
+    if root.subview == "main": VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+
+        // Row 1: Wi-Fi & Bluetooth Quick Tiles
+        HorizontalLayout {
+            height: 48px;
+            spacing: 8px;
+
+            // Wi-Fi Tile
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: root.wifi-enabled
+                    ? EthraTheme.accent-soft
+                    : (wifi-tile-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg);
+                border-width: 1px;
+                border-color: root.wifi-enabled ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+
+                wifi-tile-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-wifi(); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 6px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 26px;
+                        height: 48px;
+                        background: transparent;
+                        Rectangle {
+                            y: 11px;
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 8px;
+                            background: root.wifi-enabled ? EthraTheme.accent : #ffffff14;
+                            Image {
+                                x: 6px;
+                                y: 6px;
+                                width: 14px;
+                                height: 14px;
+                                source: root.wifi-enabled
+                                    ? @image-url("../assets/icons/wifi.svg")
+                                    : @image-url("../assets/icons/wifi-off.svg");
+                                colorize: root.wifi-enabled ? #ffffff : EthraTheme.text-muted;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+
+                        Text {
+                            text: "Wi-Fi";
+                            color: EthraTheme.text-primary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.wifi-status-label != ""
+                                ? root.wifi-status-label
+                                : (root.wifi-enabled ? "On" : "Off");
+                            color: EthraTheme.text-muted;
+                            font-size: 9.5px;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 24px;
+                        height: 48px;
+                        background: transparent;
+                        Rectangle {
+                            y: 10px;
+                            width: 24px;
+                            height: 28px;
+                            border-radius: 8px;
+                            background: wifi-more-touch.has-hover ? #ffffff18 : transparent;
+                            animate background { duration: 120ms; }
+                            Image {
+                                x: 5.5px;
+                                y: 7.5px;
+                                width: 13px;
+                                height: 13px;
+                                source: @image-url("../assets/icons/chevron-right.svg");
+                                colorize: wifi-more-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-muted;
+                            }
+                            wifi-more-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.subview = "wifi";
+                                    root.scan-wifi();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bluetooth Tile
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 12px;
+                background: root.bt-enabled
+                    ? EthraTheme.accent-soft
+                    : (bt-tile-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg);
+                border-width: 1px;
+                border-color: root.bt-enabled ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+
+                bt-tile-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.toggle-bluetooth(); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 6px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 26px;
+                        height: 48px;
+                        background: transparent;
+                        Rectangle {
+                            y: 11px;
+                            width: 26px;
+                            height: 26px;
+                            border-radius: 8px;
+                            background: root.bt-enabled ? EthraTheme.accent : #ffffff14;
+                            Image {
+                                x: 6px;
+                                y: 6px;
+                                width: 14px;
+                                height: 14px;
+                                source: root.bt-enabled
+                                    ? @image-url("../assets/icons/bluetooth.svg")
+                                    : @image-url("../assets/icons/bluetooth-off.svg");
+                                colorize: root.bt-enabled ? #ffffff : EthraTheme.text-muted;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 1px;
+
+                        Text {
+                            text: "Bluetooth";
+                            color: EthraTheme.text-primary;
+                            font-size: 11.5px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.bt-status-label != ""
+                                ? root.bt-status-label
+                                : (root.bt-enabled ? "On" : "Off");
+                            color: EthraTheme.text-muted;
+                            font-size: 9.5px;
+                            overflow: elide;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 24px;
+                        height: 48px;
+                        background: transparent;
+                        Rectangle {
+                            y: 10px;
+                            width: 24px;
+                            height: 28px;
+                            border-radius: 8px;
+                            background: bt-more-touch.has-hover ? #ffffff18 : transparent;
+                            animate background { duration: 120ms; }
+                            Image {
+                                x: 5.5px;
+                                y: 7.5px;
+                                width: 13px;
+                                height: 13px;
+                                source: @image-url("../assets/icons/chevron-right.svg");
+                                colorize: bt-more-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-muted;
+                            }
+                            bt-more-touch := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.subview = "bluetooth";
+                                    root.refresh-bluetooth();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Row 2: Volume & Brightness Slider Cards
+        HorizontalLayout {
+            height: 40px;
+            spacing: 8px;
+
+            // Volume Card
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 11px;
+                background: vol-card-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+
+                vol-card-touch := TouchArea {
+                    scroll-event(ev) => {
+                        if (!root.volume-available) { return accept; }
+                        if (ev.delta-y > 0px) {
+                            root.volume-fraction = Math.round(clamp(root.volume-fraction + 0.04, 0.0, 1.0) * 100.0) / 100.0;
+                            root.set-volume(root.volume-fraction);
+                        } else if (ev.delta-y < 0px) {
+                            root.volume-fraction = Math.round(clamp(root.volume-fraction - 0.04, 0.0, 1.0) * 100.0) / 100.0;
+                            root.set-volume(root.volume-fraction);
+                        }
+                        accept
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 14px;
+                        height: 40px;
+                        background: transparent;
+                        Image {
+                            y: 13px;
+                            width: 14px;
+                            height: 14px;
+                            source: (root.volume-muted || root.volume-fraction <= 0.005)
+                                ? @image-url("../assets/icons/volume-x.svg")
+                                : @image-url("../assets/icons/volume-2.svg");
+                            colorize: (!root.volume-available || root.volume-muted || root.volume-fraction <= 0.005)
+                                ? EthraTheme.text-muted
+                                : EthraTheme.accent;
+                        }
+                    }
+
+                    LevelTrack {
+                        available: root.volume-available;
+                        percent: root.volume-muted ? 0 : Math.round(clamp(root.volume-fraction, 0.0, 1.0) * 100);
+                        accent: EthraTheme.accent;
+                        set-level(value) => {
+                            root.volume-fraction = value / 100.0;
+                            root.set-volume(root.volume-fraction);
+                        }
+                    }
+
+                    Text {
+                        width: 30px;
+                        text: !root.volume-available ? "—" : (root.volume-muted ? 0 : Math.round(clamp(root.volume-fraction, 0.0, 1.0) * 100)) + "%";
+                        color: EthraTheme.text-secondary;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // Brightness Card
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 11px;
+                background: bri-card-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+
+                bri-card-touch := TouchArea {
+                    scroll-event(ev) => {
+                        if (!root.brightness-available) { return accept; }
+                        if (ev.delta-y > 0px) {
+                            root.brightness-percent = clamp(root.brightness-percent + 4, 0, 100);
+                            root.set-brightness(root.brightness-percent);
+                        } else if (ev.delta-y < 0px) {
+                            root.brightness-percent = clamp(root.brightness-percent - 4, 0, 100);
+                            root.set-brightness(root.brightness-percent);
+                        }
+                        accept
+                    }
+                }
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+
+                    Rectangle {
+                        width: 14px;
+                        height: 40px;
+                        background: transparent;
+                        Image {
+                            y: 13px;
+                            width: 14px;
+                            height: 14px;
+                            source: @image-url("../assets/icons/sun.svg");
+                            colorize: root.brightness-available ? #fbbf24 : EthraTheme.text-muted;
+                        }
+                    }
+
+                    LevelTrack {
+                        available: root.brightness-available;
+                        percent: clamp(root.brightness-percent, 0, 100);
+                        accent: #fbbf24;
+                        set-level(value) => {
+                            root.brightness-percent = value;
+                            root.set-brightness(root.brightness-percent);
+                        }
+                    }
+
+                    Text {
+                        width: 30px;
+                        text: !root.brightness-available ? "—" : clamp(root.brightness-percent, 0, 100) + "%";
+                        color: EthraTheme.text-secondary;
+                        font-size: 10.5px;
+                        font-weight: 600;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Row 3: System Metrics Chips (CPU, RAM, BAT)
+        HorizontalLayout {
+            height: 36px;
+            spacing: 8px;
+
+            // CPU Chip
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 10px;
+                background: EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+
+                VerticalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 5px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "CPU";
+                            color: EthraTheme.text-muted;
+                            font-size: 9.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: clamp(root.cpu-percent, 0, 100) + "%";
+                            color: EthraTheme.text-primary;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff1a;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width * (clamp(root.cpu-percent, 0, 100) / 100.0);
+                            height: parent.height;
+                            border-radius: 2px;
+                            background: EthraTheme.accent;
+                            animate width { duration: 120ms; }
+                        }
+                    }
+                }
+            }
+
+            // RAM Chip
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 10px;
+                background: EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+
+                VerticalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 5px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "RAM";
+                            color: EthraTheme.text-muted;
+                            font-size: 9.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: clamp(root.ram-percent, 0, 100) + "%";
+                            color: EthraTheme.text-primary;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff1a;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width * (clamp(root.ram-percent, 0, 100) / 100.0);
+                            height: parent.height;
+                            border-radius: 2px;
+                            background: EthraTheme.accent;
+                            animate width { duration: 120ms; }
+                        }
+                    }
+                }
+            }
+
+            // BAT Chip
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 10px;
+                background: EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+
+                VerticalLayout {
+                    padding-left: 9px;
+                    padding-right: 9px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 5px;
+
+                    HorizontalLayout {
+                        Text {
+                            text: "BAT";
+                            color: EthraTheme.text-muted;
+                            font-size: 9.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: clamp(root.battery-percent, 0, 100) + "%";
+                            color: root.battery-percent < 20 ? EthraTheme.danger : EthraTheme.text-primary;
+                            font-size: 10px;
+                            font-weight: 600;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #ffffff1a;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width * (clamp(root.battery-percent, 0, 100) / 100.0);
+                            height: parent.height;
+                            border-radius: 2px;
+                            background: root.battery-percent < 20 ? EthraTheme.danger : EthraTheme.accent;
+                            animate width { duration: 120ms; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Subview: Wi-Fi Network List
+    if root.subview == "wifi": VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            height: 28px;
+            spacing: 8px;
+
+            Rectangle {
+                width: 62px;
+                height: 26px;
+                border-radius: 8px;
+                background: wifi-back-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+                Text {
+                    text: "← Back";
+                    color: EthraTheme.text-primary;
+                    font-size: 10.5px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                wifi-back-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.subview = "main"; }
+                }
+            }
+
+            Text {
+                text: "Wi-Fi";
+                color: EthraTheme.text-primary;
+                font-family: "Syne";
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                width: 52px;
+                height: 26px;
+                border-radius: 8px;
+                background: wifi-scan-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+                Text {
+                    text: "Scan";
+                    color: EthraTheme.text-secondary;
+                    font-size: 10px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                wifi-scan-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.scan-wifi(); }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+
+            TouchArea {
+                scroll-event(ev) => { accept }
+            }
+
+            if root.wifi-networks.length == 0: Text {
+                text: root.wifi-enabled ? "No Wi-Fi networks found" : "Wi-Fi is off";
+                color: EthraTheme.text-muted;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.wifi-networks.length > 0: ScrollView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                content-width: parent.width;
+
+                VerticalLayout {
+                    spacing: 4px;
+                    for net in root.wifi-networks: Rectangle {
+                        height: 32px;
+                        border-radius: 9px;
+                        background: net.connected
+                            ? EthraTheme.item-selected-bg
+                            : (wifi-row-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg);
+                        border-width: 1px;
+                        border-color: net.connected ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        wifi-row-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.connect-wifi(net.ssid); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+
+                            Rectangle {
+                                width: 13px;
+                                height: 32px;
+                                background: transparent;
+                                Image {
+                                    y: 9.5px;
+                                    width: 13px;
+                                    height: 13px;
+                                    source: @image-url("../assets/icons/wifi.svg");
+                                    colorize: net.connected ? EthraTheme.accent : EthraTheme.text-secondary;
+                                }
+                            }
+
+                            Text {
+                                text: net.ssid;
+                                color: EthraTheme.text-primary;
+                                font-size: 11px;
+                                font-weight: net.connected ? 600 : 400;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if net.secured: Text {
+                                text: "Secured";
+                                color: EthraTheme.text-muted;
+                                font-size: 9px;
+                                vertical-alignment: center;
+                            }
+
+                            Text {
+                                text: clamp(net.signal, 0, 100) + "%";
+                                color: EthraTheme.text-muted;
+                                font-size: 9.5px;
+                                vertical-alignment: center;
+                            }
+
+                            if net.connected: Text {
+                                text: "Connected";
+                                color: EthraTheme.accent;
+                                font-size: 9.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Subview: Bluetooth Device List
+    if root.subview == "bluetooth": VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            height: 28px;
+            spacing: 8px;
+
+            Rectangle {
+                width: 62px;
+                height: 26px;
+                border-radius: 8px;
+                background: bt-back-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+                Text {
+                    text: "← Back";
+                    color: EthraTheme.text-primary;
+                    font-size: 10.5px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                bt-back-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.subview = "main"; }
+                }
+            }
+
+            Text {
+                text: "Bluetooth";
+                color: EthraTheme.text-primary;
+                font-family: "Syne";
+                font-size: 13px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                width: 60px;
+                height: 26px;
+                border-radius: 8px;
+                background: bt-refresh-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                border-width: 1px;
+                border-color: EthraTheme.surface-border;
+                animate background { duration: 120ms; }
+                Text {
+                    text: "Refresh";
+                    color: EthraTheme.text-secondary;
+                    font-size: 10px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                bt-refresh-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.refresh-bluetooth(); }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+
+            TouchArea {
+                scroll-event(ev) => { accept }
+            }
+
+            if root.bt-devices.length == 0: Text {
+                text: root.bt-enabled ? "No Bluetooth devices" : "Bluetooth is off";
+                color: EthraTheme.text-muted;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            if root.bt-devices.length > 0: ScrollView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                content-width: parent.width;
+
+                VerticalLayout {
+                    spacing: 4px;
+                    for dev in root.bt-devices: Rectangle {
+                        height: 32px;
+                        border-radius: 9px;
+                        background: dev.connected
+                            ? EthraTheme.item-selected-bg
+                            : (bt-row-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg);
+                        border-width: 1px;
+                        border-color: dev.connected ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+                        animate background { duration: 120ms; }
+
+                        bt-row-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.toggle-bt-device(dev.address); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+
+                            Rectangle {
+                                width: 13px;
+                                height: 32px;
+                                background: transparent;
+                                Image {
+                                    y: 9.5px;
+                                    width: 13px;
+                                    height: 13px;
+                                    source: @image-url("../assets/icons/bluetooth.svg");
+                                    colorize: dev.connected ? EthraTheme.accent : EthraTheme.text-secondary;
+                                }
+                            }
+
+                            Text {
+                                text: dev.name;
+                                color: EthraTheme.text-primary;
+                                font-size: 11px;
+                                font-weight: dev.connected ? 600 : 400;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            Text {
+                                text: dev.connected ? "Connected" : "Paired";
+                                color: dev.connected ? EthraTheme.accent : EthraTheme.text-muted;
+                                font-size: 9.5px;
+                                font-weight: dev.connected ? 600 : 400;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

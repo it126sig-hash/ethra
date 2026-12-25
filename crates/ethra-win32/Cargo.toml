@@ -1,0 +1,17 @@
+[package]
+name = "ethra-win32"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ethra-core = { path = "../ethra-core" }
+raw-window-handle.workspace = true
+base64.workspace = true
+image.workspace = true
+zip.workspace = true
+serde.workspace = true
+windows = { workspace = true, features = ["Win32_System_Wmi"] }
+windows-core.workspace = true
+windows-collections.workspace = true
+wmi.workspace = true
