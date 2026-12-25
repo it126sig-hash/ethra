@@ -665,13 +665,46 @@ mod tests {
             std::fs::write(file, b"test").unwrap();
         }
         let paths = files.map(|file| file.to_string_lossy().into_owned());
-        let actual = [1, 2].map(|count| {
-            let data = file_drag_data(&paths[..count]).unwrap();
-            unsafe { ShelfDropTarget::extract_files(&data) }
+        // The Windows Shell can expand a DOS 8.3 alias to the long path.
+        // Compare the actual existing files, preserving their count and order.
+        let canonical_paths = |paths: &[String]| {
+            paths
+                .iter()
+                .map(|path| std::fs::canonicalize(path).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let roundtrip = |paths: &[String]| {
+            let data = file_drag_data(paths).unwrap();
+            let actual = unsafe { ShelfDropTarget::extract_files(&data) }.unwrap();
+            canonical_paths(&actual)
+        };
+        let expected = canonical_paths(&paths);
+        let actual = [1, 2].map(|count| roundtrip(&paths[..count]));
+
+        // Exercise explicit short aliases on volumes that support them, without
+        // changing system-wide 8.3 settings or skipping the normal roundtrip.
+        let short_paths = paths.each_ref().map(|path| {
+            use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+            let input: Vec<u16> = path.encode_utf16().chain([0]).collect();
+            let required = unsafe { GetShortPathNameW(PCWSTR(input.as_ptr()), None) };
+            if required == 0 {
+                return path.clone();
+            }
+            let mut buffer = vec![0; required as usize];
+            let len = unsafe { GetShortPathNameW(PCWSTR(input.as_ptr()), Some(&mut buffer)) };
+            if len == 0 || len as usize >= buffer.len() {
+                path.clone()
+            } else {
+                String::from_utf16(&buffer[..len as usize]).unwrap()
+            }
         });
+        let short_actual = (short_paths != paths).then(|| roundtrip(&short_paths));
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(actual[0].as_deref(), Some(&paths[..1]));
-        assert_eq!(actual[1].as_deref(), Some(&paths[..]));
+        assert_eq!(actual[0], expected[..1]);
+        assert_eq!(actual[1], expected);
+        if let Some(short_actual) = short_actual {
+            assert_eq!(short_actual, expected);
+        }
     }
 
     #[test]
