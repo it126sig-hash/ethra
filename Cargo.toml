@@ -26,7 +26,7 @@ rfd = { version = "=0.16.0", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 windows-collections = "0.3"
 wmi = "0.14"
-windows-core = "0.62"
+windows-core = "0.101"
 windows = { version = "0.62", features = [
     "Foundation",
     "Foundation_Collections",
