@@ -27,7 +27,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 windows-collections = "0.3"
 wmi = "0.14"
 windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Foundation",
     "Foundation_Collections",
     "Data_Pdf",
