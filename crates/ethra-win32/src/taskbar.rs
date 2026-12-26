@@ -11,7 +11,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowA, GetWindowRect, IsWindowVisible, SetWindowPos, ShowWindow,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOW,
 };
 
 const PRIMARY_TASKBAR_CLASS: &[u8] = b"Shell_TrayWnd\0";
@@ -40,6 +40,7 @@ pub struct TaskbarLease {
     marker: PathBuf,
     owner_pid: u32,
     restored: bool,
+    snapshot: TaskbarSnapshot,
 }
 
 impl TaskbarLease {
@@ -82,24 +83,52 @@ impl TaskbarLease {
             marker: marker.to_owned(),
             owner_pid,
             restored: false,
+            snapshot,
         })
     }
 
-    pub fn work_area_left(&self) -> io::Result<i32> {
-        Ok(primary_work_area()?.left)
+    fn verify_owner(&self) -> io::Result<()> {
+        parse_marker(&fs::read_to_string(&self.marker)?)
+            .filter(|saved| !self.restored && saved.owner_pid == Some(self.owner_pid) && saved.work_area.is_some())
+            .ok_or_else(|| io::Error::other("Dock does not own work area recovery"))?;
+        Ok(())
     }
 
-    /// Adjusts the primary work area only while this process owns recovery.
-    pub fn set_work_area_left(&self, left: i32) -> io::Result<()> {
-        parse_marker(&fs::read_to_string(&self.marker)?)
-            .filter(|saved| saved.owner_pid == Some(self.owner_pid) && saved.work_area.is_some())
-            .ok_or_else(|| io::Error::other("Dock does not own work area recovery"))?;
-        let mut area = primary_work_area()?;
-        if left >= area.right {
-            return Err(io::Error::other("Dock leaves no available work area"));
+    /// Check Explorer after AppBar re-layout. Never call while the tray worker
+    /// owns a temporary native-tray exposure.
+    pub fn ensure_hidden(&self) -> io::Result<()> {
+        let primary = find_primary_taskbar()
+            .ok_or_else(|| io::Error::other("Windows primary taskbar disappeared"))?;
+        let secondary = secondary_taskbars();
+        if secondary.len() != self.snapshot.secondary.len() {
+            return Err(io::Error::other("Taskbar set changed during takeover"));
         }
-        if area.left != left {
-            area.left = left;
+        if std::iter::once(primary).chain(secondary)
+            .any(|hwnd| unsafe { IsWindowVisible(hwnd).as_bool() })
+        {
+            self.verify_owner()?;
+            hide_taskbars(&self.snapshot)?;
+        }
+        Ok(())
+    }
+
+    pub fn work_area_matches(&self, monitor: RECT, width: i32) -> io::Result<bool> {
+        Ok(primary_work_area()? == self.dock_work_area(monitor, width)?)
+    }
+
+    fn dock_work_area(&self, monitor: RECT, width: i32) -> io::Result<RECT> {
+        dock_work_area(
+            self.snapshot.work_area.ok_or_else(|| io::Error::other("Original work area unavailable"))?,
+            self.snapshot.primary, monitor, width,
+        ).ok_or_else(|| io::Error::other("Dock leaves no valid available work area"))
+    }
+
+    /// Release only the captured native taskbar inset, then reserve the Dock.
+    /// The complete original work area remains in the watchdog marker.
+    pub fn set_dock_work_area(&self, monitor: RECT, width: i32) -> io::Result<()> {
+        self.verify_owner()?;
+        let area = self.dock_work_area(monitor, width)?;
+        if primary_work_area()? != area {
             apply_primary_work_area(area, false)?;
         }
         Ok(())
@@ -234,6 +263,48 @@ fn apply_primary_work_area(mut rect: RECT, notify: bool) -> io::Result<()> {
     Ok(())
 }
 
+// The original Windows taskbar may be on any monitor edge. Preserve
+// unrelated insets and reclaim only the boundary the taskbar occupied.
+fn dock_work_area(mut area: RECT, taskbar: RECT, monitor: RECT, width: i32) -> Option<RECT> {
+    let bar_width = taskbar.right - taskbar.left;
+    let bar_height = taskbar.bottom - taskbar.top;
+    if bar_width <= 0 || bar_height <= 0 || width <= 0 {
+        return None;
+    }
+    if bar_width >= bar_height {
+        if taskbar.bottom >= monitor.bottom && area.bottom == taskbar.top {
+            area.bottom = monitor.bottom;
+        } else if taskbar.top <= monitor.top && area.top == taskbar.bottom {
+            area.top = monitor.top;
+        }
+    } else if taskbar.right >= monitor.right && area.right == taskbar.left {
+        area.right = monitor.right;
+    } else if taskbar.left <= monitor.left && area.left == taskbar.right {
+        area.left = monitor.left;
+    }
+    // Preserve any unrelated appbar inset.
+    area.left = area.left.max(monitor.left.checked_add(width)?);
+    (area.left < area.right && area.top < area.bottom
+        && area.left >= monitor.left && area.right <= monitor.right
+        && area.top >= monitor.top && area.bottom <= monitor.bottom).then_some(area)
+}
+
+#[test]
+fn dock_work_area_reclaims_native_bottom_and_preserves_other_insets() {
+    let monitor = RECT { left: 0, top: 0, right: 1920, bottom: 1200 };
+    let bottom = RECT { left: 0, top: 1152, right: 1920, bottom: 1200 };
+    let area = RECT { left: 0, top: 24, right: 1900, bottom: 1152 };
+    assert_eq!(dock_work_area(area, bottom, monitor, 48), Some(RECT {
+        left: 48, top: 24, right: 1900, bottom: 1200
+    }));
+    let left = RECT { left: 0, top: 0, right: 48, bottom: 1200 };
+    let area = RECT { left: 48, top: 0, right: 1920, bottom: 1200 };
+    assert_eq!(dock_work_area(area, left, monitor, 64), Some(RECT {
+        left: 64, top: 0, right: 1920, bottom: 1200
+    }));
+    assert!(dock_work_area(area, left, monitor, 1920).is_none());
+}
+
 fn hide_taskbars(snapshot: &TaskbarSnapshot) -> io::Result<()> {
     let primary = find_primary_taskbar().ok_or_else(|| {
         io::Error::new(
@@ -255,7 +326,7 @@ fn hide_taskbars(snapshot: &TaskbarSnapshot) -> io::Result<()> {
                 PARKED_COORDINATE,
                 0,
                 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_HIDEWINDOW,
             );
         }
     }

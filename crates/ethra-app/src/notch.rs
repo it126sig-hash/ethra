@@ -1221,6 +1221,10 @@ fn idle_shell_width(media_playing: bool, has_shelf: bool, has_unread: bool) -> u
 fn notch_window_size(expanded: bool, selected_tab: i32) -> NotchWindowSize {
     if !expanded {
         (176, IDLE_WINDOW_HEIGHT)
+    } else if selected_tab == 0 {
+        (460, 300)
+    } else if selected_tab == 1 {
+        (460, 270)
     } else if selected_tab == 3 {
         (460, 260)
     } else {
@@ -3132,6 +3136,16 @@ pub fn run() -> Result<(), Box<dyn Error>> {
             }
         }
     });
+    window.on_open_quick_settings(|| {
+        if let Err(error) = ethra_win32::notifications::open_quick_settings() {
+            eprintln!("Could not open Windows Quick Settings: {error}");
+        }
+    });
+    window.on_open_projection_picker(|| {
+        if let Err(error) = ethra_win32::notifications::open_projection_picker() {
+            eprintln!("Could not open Windows projection picker: {error}");
+        }
+    });
     window.on_open_action_center({
         let state = Arc::clone(&notification_state);
         let weak = window.as_weak();
@@ -3833,8 +3847,8 @@ mod calendar_tests {
         assert_eq!(notch_window_size(false, 3), (176, 49));
         assert_eq!(idle_shell_width(false, false, false), 176);
         assert_eq!(idle_shell_width(true, true, true), 272);
-        assert_eq!(notch_window_size(true, 0), (460, 220));
-        assert_eq!(notch_window_size(true, 1), (460, 220));
+        assert_eq!(notch_window_size(true, 0), (460, 300));
+        assert_eq!(notch_window_size(true, 1), (460, 270));
         assert_eq!(notch_window_size(true, 2), (460, 220));
         assert_eq!(notch_window_size(true, 3), (460, 260));
         assert_eq!(notch_window_size(true, 4), (460, 220));
@@ -4007,6 +4021,121 @@ mod calendar_tests {
         )])));
         assert_eq!(weather_city_label(""), "Indonesia");
         assert_eq!(weather_city_label("Jakarta"), "Jakarta");
+    }
+
+    // These are production NotchWindow pointer events on the software
+    // testing backend. The callbacks only record values, never touch hardware.
+    #[test]
+    fn notch_control_levels_receive_click_drag_wheel_and_shortcuts() {
+        use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+        use slint::platform::{PointerEventButton, WindowEvent};
+        slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+            renderer_name: Some("software".into()), mock_time: true, ..Default::default()
+        }))).unwrap();
+        let window = NotchWindow::new().unwrap();
+        window.set_expanded(true);
+        window.set_selected_tab(1);
+        window.set_panel_content_visible(true);
+        window.set_panel_content_opacity(1.0);
+        window.set_shell_open_progress(1.0);
+        window.set_volume_available(true);
+        window.set_brightness_available(true);
+        window.set_volume_fraction(0.5);
+        window.set_brightness_percent(50);
+        window.show().unwrap();
+        window.window().set_size(slint::PhysicalSize::new(460, 270));
+        let volume = Rc::new(RefCell::new(Vec::new()));
+        let brightness = Rc::new(RefCell::new(Vec::new()));
+        let shortcuts = Rc::new(RefCell::new(Vec::new()));
+        let seen = volume.clone();
+        window.on_set_volume(move |value| seen.borrow_mut().push(value));
+        let seen = brightness.clone();
+        window.on_set_brightness(move |value| seen.borrow_mut().push(value));
+        let seen = shortcuts.clone();
+        window.on_open_quick_settings(move || seen.borrow_mut().push("quick"));
+        let seen = shortcuts.clone();
+        window.on_open_projection_picker(move || seen.borrow_mut().push("project"));
+        let pointer = |x, y| slint::LogicalPosition::new(x, y);
+        let wheel = |x, y, delta_y| window.window().dispatch_event(WindowEvent::PointerScrolled {
+            position: pointer(x, y), delta_x: 0.0, delta_y,
+        });
+        let click = |x, y| {
+            let position = pointer(x,y);
+            window.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+            window.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+        };
+        // Flush layout and capture the actual control panel for visual QA.
+        let snapshot = window.window().take_snapshot().unwrap();
+        if let Some(dir) = std::env::var_os("ETHRA_LAYOUT_QA_OUTPUT") {
+            use std::io::Write;
+            let path = std::path::PathBuf::from(dir).join("notch-control-shortcuts.ppm");
+            let mut file = std::fs::File::create(path).unwrap();
+            write!(file, "P6\n{} {}\n255\n", snapshot.width(), snapshot.height()).unwrap();
+            let rgb: Vec<u8> = snapshot.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+            file.write_all(&rgb).unwrap();
+        }
+        // A wheel action on the card must not switch tabs.
+        wheel(120.0, 130.0, 120.0);
+        wheel(330.0, 130.0, -120.0);
+        assert_eq!(window.get_selected_tab(), 1);
+        assert_eq!(volume.borrow().last().copied(), Some(0.54));
+        assert_eq!(brightness.borrow().last().copied(), Some(46));
+        click(170.0, 147.0);
+        assert!(volume.borrow().last().copied().unwrap() > 0.54);
+        let count = volume.borrow().len();
+        window.window().dispatch_event(WindowEvent::PointerPressed { position: pointer(170.0, 147.0), button: PointerEventButton::Left });
+        window.window().dispatch_event(WindowEvent::PointerMoved { position: pointer(100.0, 147.0) });
+        window.window().dispatch_event(WindowEvent::PointerReleased { position: pointer(100.0, 147.0), button: PointerEventButton::Left });
+        assert!(volume.borrow().len() > count);
+        assert!(volume.borrow().last().copied().unwrap() < 0.54);
+        click(120.0, 181.0);
+        click(330.0, 181.0);
+        assert_eq!(&*shortcuts.borrow(), &["quick", "project"]);
+        window.hide().unwrap();
+    }
+
+    #[test]
+    fn notification_panel_renders_access_empty_and_inbox_states() {
+        use i_slint_backend_testing::{TestingBackend, TestingBackendOptions};
+        slint::platform::set_platform(Box::new(TestingBackend::new(TestingBackendOptions {
+            renderer_name: Some("software".into()), mock_time: true, ..Default::default()
+        }))).unwrap();
+        let window = NotchWindow::new().unwrap();
+        window.set_expanded(true);
+        window.set_selected_tab(0);
+        window.set_panel_content_visible(true);
+        window.set_panel_content_opacity(1.0);
+        window.set_shell_open_progress(1.0);
+        window.show().unwrap();
+        window.window().set_size(slint::PhysicalSize::new(460, 300));
+        let rows = Rc::new(VecModel::<NotificationEntry>::default());
+        window.set_notification_items(rows.clone().into());
+        for (name, status) in [("access", "denied"), ("empty", "allowed"), ("inbox", "allowed")] {
+            window.set_notification_access_status(status.into());
+            if name == "inbox" {
+                for index in 0..6 {
+                    rows.push(NotificationEntry {
+                        id: index.to_string().into(), windows_id: index, app_id: "fixture".into(),
+                        app_name: "Calendar".into(), title: "Design review".into(),
+                        body: "Review the new Dock and Notch layout.".into(), timestamp: "Just now".into(),
+                    });
+                }
+                window.set_notification_unread_count(6);
+            }
+            let snapshot = window.window().take_snapshot().unwrap();
+            assert_eq!(snapshot.width(), 460);
+            assert_eq!(snapshot.height(), 300);
+            assert!(snapshot.as_slice().iter().any(|pixel| pixel.r > 100 && pixel.g > 60 && pixel.b > 70));
+            if let Some(dir) = std::env::var_os("ETHRA_LAYOUT_QA_OUTPUT") {
+                use std::io::Write;
+                let path = std::path::PathBuf::from(dir).join(format!("notch-notification-{name}.ppm"));
+                let mut file = std::fs::File::create(path).unwrap();
+                write!(file, "P6\n{} {}\n255\n", snapshot.width(), snapshot.height()).unwrap();
+                let rgb: Vec<u8> = snapshot.as_slice().iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+                file.write_all(&rgb).unwrap();
+            }
+        }
+        window.hide().unwrap();
     }
 
     #[test]

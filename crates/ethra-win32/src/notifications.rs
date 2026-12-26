@@ -254,6 +254,20 @@ pub fn open_notification_settings() -> Result<(), String> {
 
 /// Opens the Windows Notification / Action Center via `Win+N`.
 pub fn open_action_center() -> Result<(), String> {
+    send_windows_shortcut(0x4E, "Win+N")
+}
+
+/// Opens the native Windows 11 Quick Settings flyout.
+pub fn open_quick_settings() -> Result<(), String> {
+    send_windows_shortcut(0x41, "Win+A")
+}
+
+/// Opens the display projection picker without selecting a projection mode.
+pub fn open_projection_picker() -> Result<(), String> {
+    send_windows_shortcut(0x50, "Win+P")
+}
+
+fn send_windows_shortcut(key: u16, label: &str) -> Result<(), String> {
     let press = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
@@ -266,16 +280,16 @@ pub fn open_action_center() -> Result<(), String> {
             },
         },
     };
-    let n_key = VIRTUAL_KEY(0x4E);
+    let key = VIRTUAL_KEY(key);
     let inputs = [
         press(VK_LWIN, false),
-        press(n_key, false),
-        press(n_key, true),
+        press(key, false),
+        press(key, true),
         press(VK_LWIN, true),
     ];
     let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
     if sent != inputs.len() as u32 {
-        return Err("Windows did not accept the Win+N shortcut".to_string());
+        return Err(format!("Windows did not accept the {label} shortcut"));
     }
     Ok(())
 }

@@ -79,16 +79,47 @@ pub(super) fn start(window: &NotchWindow) -> Levels {
         while rx.recv().is_ok() {
             let batch = pending.lock().unwrap_or_else(|e| e.into_inner()).take();
             let volume = (batch.refresh || batch.volume.is_some()).then(|| {
-                batch
-                    .volume
-                    .and_then(try_set_master_volume)
-                    .or_else(try_get_master_volume)
+                if let Some(requested) = batch.volume {
+                    let result = try_set_master_volume(requested);
+                    if result.is_none() {
+                        eprintln!("Windows could not adjust the audio output");
+                    }
+                    result.or_else(try_get_master_volume)
+                } else {
+                    try_get_master_volume()
+                }
             });
+            // WMI/DDC can be slow or unavailable. Publish the audio result
+            // before reading brightness, so a slow monitor does not disable
+            // the volume control while it is being probed.
+            if let Some(level) = volume {
+                let pending = pending.clone();
+                let weak = weak.clone();
+                let revision = batch.volume_revision;
+                if slint::invoke_from_event_loop(move || {
+                    let Some(window) = weak.upgrade() else { return };
+                    if revision != pending.lock().unwrap_or_else(|e| e.into_inner()).volume_revision {
+                        return;
+                    }
+                    window.set_volume_available(level.is_some());
+                    if let Some((fraction, muted)) = level {
+                        window.set_volume_fraction(fraction.clamp(0.0, 1.0));
+                        window.set_volume_muted(muted);
+                    }
+                }).is_err() {
+                    break;
+                }
+            }
             let brightness = (batch.refresh || batch.brightness.is_some()).then(|| {
-                batch
-                    .brightness
-                    .and_then(try_set_brightness)
-                    .or_else(try_get_brightness)
+                if let Some(requested) = batch.brightness {
+                    let result = try_set_brightness(requested);
+                    if result.is_none() {
+                        eprintln!("Windows could not adjust display brightness");
+                    }
+                    result.or_else(try_get_brightness)
+                } else {
+                    try_get_brightness()
+                }
             });
             if batch.stop {
                 break;
@@ -98,17 +129,9 @@ pub(super) fn start(window: &NotchWindow) -> Levels {
             if slint::invoke_from_event_loop(move || {
                 let Some(window) = weak.upgrade() else { return };
                 let current = pending.lock().unwrap_or_else(|e| e.into_inner());
-                let volume = volume.filter(|_| batch.volume_revision == current.volume_revision);
                 let brightness =
                     brightness.filter(|_| batch.brightness_revision == current.brightness_revision);
                 drop(current);
-                if let Some(level) = volume {
-                    window.set_volume_available(level.is_some());
-                    if let Some((fraction, muted)) = level {
-                        window.set_volume_fraction(fraction.clamp(0.0, 1.0));
-                        window.set_volume_muted(muted);
-                    }
-                }
                 if let Some(level) = brightness {
                     window.set_brightness_available(level.is_some());
                     if let Some(percent) = level {

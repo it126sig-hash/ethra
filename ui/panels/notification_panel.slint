@@ -11,369 +11,192 @@ export struct NotificationEntry {
     timestamp: string,
 }
 
+component NotificationButton inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> icon-only;
+    in property <bool> emphasized;
+    callback activate();
+    height: 26px;
+    min-width: root.icon-only ? 26px : 68px;
+    border-radius: 8px;
+    background: root.emphasized ? EthraTheme.accent-soft : touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+    border-width: 1px;
+    border-color: root.emphasized ? EthraTheme.item-selected-border : EthraTheme.surface-border;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.activate(); }
+    HorizontalLayout {
+        alignment: center;
+        padding-left: 7px;
+        padding-right: 7px;
+        spacing: 5px;
+        Image { width: 12px; height: 12px; source: root.icon; colorize: root.emphasized ? EthraTheme.accent : EthraTheme.text-secondary; }
+        if !root.icon-only: Text {
+            text: root.label; color: EthraTheme.text-primary;
+            font-size: 10px; vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.activate(); } }
+}
+
 export component NotificationPanel inherits Rectangle {
     in property <[NotificationEntry]> notifications;
     in property <string> access-status;
     in property <int> unread-count;
-
     callback request-access();
     callback open-action-center();
     callback clear-all();
     callback remove-notification(int);
     callback open-app(string);
     callback mark-read();
-
     background: transparent;
 
     VerticalLayout {
-        padding-left: 8px;
-        padding-right: 8px;
-        padding-top: 6px;
-        padding-bottom: 6px;
+        padding: 6px;
         spacing: 8px;
-
         HorizontalLayout {
-            height: 24px;
-            spacing: 6px;
-
-            HorizontalLayout {
-                spacing: 6px;
-                height: 24px;
-
-                VerticalLayout {
-                    alignment: center;
-                    Image {
-                        width: 13px;
-                        height: 13px;
-                        source: @image-url("../assets/icons/bell.svg");
-                        colorize: EthraTheme.accent;
-                    }
-                }
-
-                Text {
-                    text: "Notifications";
-                    color: EthraTheme.text-primary;
-                    font-size: 13px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        min-width: 18px;
-                        height: 16px;
-                        border-radius: 8px;
-                        background: EthraTheme.accent;
-
-                        HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            Text {
-                                text: "" + root.notifications.length;
-                                color: #ffffff;
-                                font-size: 9.5px;
-                                font-weight: 700;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                        }
-                    }
-                }
-            }
-
+            height: 34px;
+            spacing: 8px;
             Rectangle {
-                horizontal-stretch: 1;
-                background: transparent;
+                width: 32px; height: 32px; border-radius: 11px;
+                background: EthraTheme.accent-soft;
+                border-width: 1px; border-color: EthraTheme.item-selected-border;
+                Image { width: 16px; height: 16px; x: 8px; y: 8px; source: @image-url("../assets/icons/bell.svg"); colorize: EthraTheme.accent; }
             }
-
-            HorizontalLayout {
-                spacing: 6px;
-                height: 24px;
-
-                VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 22px;
-                        border-radius: 11px;
-                        background: action-center-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
-                        border-width: 1px;
-                        border-color: EthraTheme.surface-border;
-                        animate background { duration: 120ms; }
-
-                        HorizontalLayout {
-                            padding-left: 9px;
-                            padding-right: 9px;
-                            Text {
-                                text: "Action Center";
-                                color: action-center-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary;
-                                font-size: 10px;
-                                font-weight: 500;
-                                vertical-alignment: center;
-                            }
-                        }
-
-                        action-center-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-action-center(); }
-                        }
-                    }
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                horizontal-stretch: 1;
+                Text { text: "Notifications"; color: EthraTheme.text-primary; font-size: 13px; font-weight: 700; }
+                Text {
+                    text: root.access-status != "allowed" ? "Windows access required" :
+                        root.unread-count > 0 ? root.unread-count + " unread" : root.notifications.length + " in inbox";
+                    color: EthraTheme.text-muted; font-size: 10px; overflow: elide;
                 }
-
-                if root.notifications.length > 0: VerticalLayout {
-                    alignment: center;
-                    Rectangle {
-                        height: 22px;
-                        border-radius: 11px;
-                        background: clear-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
-                        border-width: 1px;
-                        border-color: EthraTheme.surface-border;
-                        animate background { duration: 120ms; }
-
-                        HorizontalLayout {
-                            padding-left: 9px;
-                            padding-right: 9px;
-                            Text {
-                                text: "Clear all";
-                                color: clear-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary;
-                                font-size: 10px;
-                                font-weight: 500;
-                                vertical-alignment: center;
-                            }
-                        }
-
-                        clear-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.clear-all(); }
-                        }
-                    }
+            }
+            VerticalLayout {
+                alignment: center;
+                NotificationButton {
+                    label: "Windows"; icon: @image-url("../assets/icons/layers.svg");
+                    activate => { root.open-action-center(); }
+                }
+            }
+            if root.access-status == "allowed" && root.notifications.length > 0: VerticalLayout {
+                alignment: center;
+                NotificationButton {
+                    label: "Clear all"; icon: @image-url("../assets/icons/trash-2.svg");
+                    activate => { root.clear-all(); }
                 }
             }
         }
 
         if root.access-status != "allowed": Rectangle {
-            min-height: 28px;
-            border-radius: 8px;
-            background: EthraTheme.group-bg;
+            vertical-stretch: 1;
+            border-radius: 13px;
             border-width: 1px;
             border-color: EthraTheme.surface-border;
-
-            HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 6px;
-                padding-top: 4px;
-                padding-bottom: 4px;
-                spacing: 8px;
-
-                Text {
-                    text: root.access-status == "denied"
-                        ? "Notification access is denied in Windows settings."
-                        : "Allow Ethra to read Windows notifications.";
-                    color: EthraTheme.text-secondary;
-                    font-size: 10px;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
+            background: EthraTheme.group-bg;
+            VerticalLayout {
+                alignment: center;
+                padding: 10px;
+                spacing: 7px;
+                HorizontalLayout {
+                    alignment: center;
+                    Image {
+                        width: 24px; height: 24px;
+                        source: @image-url("../assets/icons/bell.svg"); colorize: EthraTheme.accent;
+                    }
                 }
+                Text {
+                    text: root.access-status == "denied" ? "Notification access is off" : "Connect your notifications";
+                    color: EthraTheme.text-primary; font-size: 12px; font-weight: 600;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: "Allow notification access in Windows, or open the native notification center.";
+                    font-size: 10px; color: EthraTheme.text-muted;
+                    horizontal-alignment: center; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    NotificationButton {
+                        label: "Allow access"; icon: @image-url("../assets/icons/bell.svg"); emphasized: true;
+                        activate => { root.request-access(); }
+                    }
+                }
+            }
+        }
 
-                VerticalLayout {
+        if root.access-status == "allowed" && root.notifications.length == 0: Rectangle {
+            vertical-stretch: 1;
+            background: EthraTheme.group-bg;
+            border-radius: 13px; border-width: 1px; border-color: EthraTheme.surface-border;
+            VerticalLayout {
+                alignment: center; spacing: 5px; padding: 10px;
+                HorizontalLayout {
                     alignment: center;
                     Rectangle {
-                        width: 50px;
-                        height: 20px;
-                        border-radius: 10px;
-                        background: EthraTheme.accent;
-                        opacity: allow-touch.has-hover ? 0.88 : 1.0;
-
-                        Text {
-                            text: "Allow";
-                            color: #ffffff;
-                            font-size: 10px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-
-                        allow-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.request-access(); }
-                        }
+                        width: 38px; height: 38px; border-radius: 13px;
+                        background: EthraTheme.accent-soft;
+                        Image { x: 9px; y: 9px; width: 20px; height: 20px; source: @image-url("../assets/icons/inbox.svg"); colorize: EthraTheme.accent; }
                     }
                 }
+                Text { text: "You're all caught up"; color: EthraTheme.text-primary; font-size: 12px; font-weight: 600; horizontal-alignment: center; }
+                Text { text: "New notifications will appear here."; color: EthraTheme.text-muted; font-size: 10px; horizontal-alignment: center; }
             }
         }
 
-        if root.notifications.length == 0: VerticalLayout {
+        if root.access-status == "allowed" && root.notifications.length > 0: ScrollView {
             vertical-stretch: 1;
-            alignment: center;
-            spacing: 4px;
-
-            HorizontalLayout {
-                alignment: center;
-                Rectangle {
-                    width: 22px;
-                    height: 22px;
-                    background: transparent;
-                    opacity: 0.35;
-
-                    Image {
-                        width: 22px;
-                        height: 22px;
-                        source: @image-url("../assets/icons/bell.svg");
-                        colorize: EthraTheme.text-muted;
-                    }
-                }
-            }
-
-            Text {
-                text: "No notifications";
-                color: EthraTheme.text-muted;
-                font-size: 11px;
-                horizontal-alignment: center;
-            }
-        }
-
-        if root.notifications.length > 0: Rectangle {
-            vertical-stretch: 1;
-            background: transparent;
-
-            TouchArea {
-                scroll-event(ev) => { accept }
-            }
-
-            ScrollView {
-                x: 0px;
-                y: 0px;
-                width: parent.width;
-                height: parent.height;
-                content-width: parent.width;
-                horizontal-scrollbar-policy: always-off;
-                vertical-scrollbar-policy: as-needed;
-
-                VerticalLayout {
-                    alignment: start;
-                    spacing: 6px;
-                    for item in root.notifications: Rectangle {
-                        // Include both lines of body text in the scrollable row.
-                        height: item.body == "" ? 48px : 78px;
-                        clip: true;
-                        border-radius: 10px;
-                        background: row-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
-                        border-width: 1px;
-                        border-color: EthraTheme.surface-border;
-                        animate background { duration: 120ms; }
-
-                        row-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.mark-read(); }
+            horizontal-scrollbar-policy: always-off;
+            vertical-scrollbar-policy: as-needed;
+            content-width: self.width;
+            VerticalLayout {
+                alignment: start;
+                spacing: 7px;
+                for item in root.notifications: Rectangle {
+                    height: item.body == "" ? 56px : 82px;
+                    border-radius: 12px;
+                    clip: true;
+                    background: row-touch.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+                    border-width: 1px;
+                    border-color: EthraTheme.surface-border;
+                    row-touch := TouchArea { clicked => { root.mark-read(); } }
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: 30px; height: 30px; border-radius: 10px;
+                            background: EthraTheme.accent-soft;
+                            Image { x: 8px; y: 8px; width: 14px; height: 14px; source: @image-url("../assets/icons/bell.svg"); colorize: EthraTheme.accent; }
                         }
-
-                        HorizontalLayout {
-                            padding: 8px;
-                            spacing: 8px;
-
-                            VerticalLayout {
-                                spacing: 2px;
-                                horizontal-stretch: 1;
-
-                                Rectangle {
-                                    height: 13px;
-                                    clip: true;
-                                    Text {
-                                        x: 0px;
-                                        y: 0px;
-                                        width: parent.width;
-                                        height: parent.height;
-                                        horizontal-alignment: left;
-                                        text: item.app-name + " · " + item.timestamp;
-                                        color: EthraTheme.text-muted;
-                                        font-size: 9.5px;
-                                        vertical-alignment: top;
-                                        overflow: elide;
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 17px;
-                                    clip: true;
-                                    Text {
-                                        x: 0px;
-                                        y: 0px;
-                                        width: parent.width;
-                                        height: parent.height;
-                                        horizontal-alignment: left;
-                                        text: item.title;
-                                        color: EthraTheme.text-primary;
-                                        font-size: 11.5px;
-                                        font-weight: 600;
-                                        vertical-alignment: top;
-                                        overflow: elide;
-                                    }
-                                }
-
-                                if item.body != "": Text {
-                                    text: item.body;
-                                    color: EthraTheme.text-secondary;
-                                    font-size: 10px;
-                                    wrap: word-wrap;
-                                    height: 28px;
-                                    vertical-alignment: top;
-                                    overflow: elide;
-                                }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                height: 13px; text: item.app-name + "  /  " + item.timestamp;
+                                color: EthraTheme.text-muted; font-size: 9.5px; overflow: elide;
                             }
-
-                            HorizontalLayout {
-                                spacing: 4px;
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 24px;
-                                        height: 24px;
-                                        border-radius: 7px;
-                                        background: open-touch.has-hover ? EthraTheme.group-bg-hover : transparent;
-                                        border-width: 1px;
-                                        border-color: open-touch.has-hover ? EthraTheme.surface-border : transparent;
-                                        animate background { duration: 120ms; }
-
-                                        Text {
-                                            text: "↗";
-                                            color: open-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-secondary;
-                                            font-size: 12px;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
-
-                                        open-touch := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.open-app(item.app-id); }
-                                        }
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Rectangle {
-                                        width: 22px;
-                                        height: 24px;
-                                        border-radius: 7px;
-                                        background: remove-touch.has-hover ? EthraTheme.group-bg-hover : transparent;
-                                        animate background { duration: 120ms; }
-
-                                        Text {
-                                            text: "×";
-                                            color: remove-touch.has-hover ? EthraTheme.text-primary : EthraTheme.text-muted;
-                                            font-size: 15px;
-                                            horizontal-alignment: center;
-                                            vertical-alignment: center;
-                                        }
-
-                                        remove-touch := TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => { root.remove-notification(item.windows-id); }
-                                        }
-                                    }
-                                }
+                            Text {
+                                height: 17px; text: item.title; color: EthraTheme.text-primary; font-size: 12px;
+                                font-weight: 600; overflow: elide;
+                            }
+                            if item.body != "": Text {
+                                text: item.body; color: EthraTheme.text-secondary; font-size: 10.5px;
+                                height: 30px; wrap: word-wrap; overflow: elide;
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 4px;
+                            NotificationButton {
+                                label: "Open app"; icon-only: true; icon: @image-url("../assets/icons/chevron-right.svg");
+                                activate => { root.open-app(item.app-id); }
+                            }
+                            NotificationButton {
+                                label: "Dismiss"; icon-only: true; icon: @image-url("../assets/icons/x.svg");
+                                activate => { root.remove-notification(item.windows-id); }
                             }
                         }
                     }

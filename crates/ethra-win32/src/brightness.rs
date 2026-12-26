@@ -31,19 +31,16 @@ struct BrightnessParams {
 }
 
 fn internal_brightness(write: Option<u32>, allow_external: bool) -> Option<u32> {
-    let com = COMLibrary::new().ok()?;
-    let connection = WMIConnection::with_namespace_path(r"ROOT\WMI", com).ok()?;
+    let fallback = || if allow_external { primary_brightness(write) } else { None };
+    let Ok(com) = COMLibrary::new() else { return fallback() };
+    let Ok(connection) = WMIConnection::with_namespace_path(r"ROOT\WMI", com) else { return fallback() };
     let panels = || {
         connection.raw_query::<WmiMonitorBrightness>(
             "SELECT CurrentBrightness, InstanceName FROM WmiMonitorBrightness WHERE Active = TRUE",
         )
     };
-    let Some(panel) = panels().ok()?.into_iter().next() else {
-        return if allow_external {
-            primary_brightness(write)
-        } else {
-            None
-        };
+    let Some(panel) = panels().ok().and_then(|panels| panels.into_iter().next()) else {
+        return fallback();
     };
     let Some(level) = write else {
         return Some(panel.current_brightness.into());

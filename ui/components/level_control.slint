@@ -1,0 +1,94 @@
+import { EthraTheme } from "../theme/tokens.slint";
+
+// One input surface for click, drag and wheel. The whole card handles
+// wheel events; a pointer drag starts in the visual track.
+export component LevelControl inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <color> accent: EthraTheme.accent;
+    in property <bool> available;
+    in property <int> percent;
+    callback set-level(int);
+    height: 46px;
+    horizontal-stretch: 1;
+    min-width: 100px;
+    border-radius: 11px;
+    background: input.has-hover ? EthraTheme.group-bg-hover : EthraTheme.group-bg;
+    border-width: 1px;
+    border-color: EthraTheme.surface-border;
+
+    Image {
+        x: 9px; y: 7px; width: 14px; height: 14px;
+        source: root.icon;
+        colorize: root.available ? root.accent : EthraTheme.text-muted;
+    }
+    Text {
+        x: 29px; y: 5px; width: max(0px, parent.width - 76px);
+        height: 17px;
+        text: root.label;
+        color: EthraTheme.text-primary;
+        font-size: 11px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    Text {
+        x: parent.width - 51px; y: 5px; width: 42px; height: 17px;
+        text: root.available ? clamp(root.percent, 0, 100) + "%" : "N/A";
+        color: EthraTheme.text-secondary;
+        font-size: 10.5px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
+    track := Rectangle {
+        x: 10px; y: 30px;
+        width: max(1px, parent.width - 20px);
+        height: 5px;
+        border-radius: 2.5px;
+        background: #ffffff26;
+        Rectangle {
+            x: 0px; y: 0px;
+            width: parent.width * (root.available ? clamp(root.percent, 0, 100) / 100.0 : 0.0);
+            height: parent.height;
+            border-radius: 2.5px;
+            background: root.accent;
+        }
+    }
+    if root.available: Rectangle {
+        x: track.x + track.width * clamp(root.percent, 0, 100) / 100.0 - self.width / 2;
+        y: track.y + track.height / 2 - self.height / 2;
+        width: input.pressed ? 12px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: EthraTheme.text-primary;
+    }
+
+    input := TouchArea {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        mouse-cursor: root.available ? MouseCursor.pointer : MouseCursor.default;
+        property <bool> dragging: false;
+        function submit-position() {
+            root.set-level(Math.round(clamp((self.mouse-x - track.x) / track.width, 0.0, 1.0) * 100));
+        }
+        pointer-event(ev) => {
+            if (ev.kind == PointerEventKind.cancel) {
+                self.dragging = false;
+            } else if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                self.dragging = root.available && self.mouse-y >= 23px;
+                if (self.dragging) { self.submit-position(); }
+            } else if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up) {
+                if (self.dragging) { self.submit-position(); }
+                self.dragging = false;
+            }
+        }
+        moved => {
+            if (self.dragging && root.available) { self.submit-position(); }
+        }
+        scroll-event(ev) => {
+            if (root.available && ev.delta-y != 0px) {
+                root.set-level(clamp(root.percent + (ev.delta-y > 0px ? 4 : -4), 0, 100));
+            }
+            accept
+        }
+    }
+}

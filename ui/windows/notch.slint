@@ -32,7 +32,7 @@ export component NotchWindow inherits Window {
     always-on-top: true;
     background: transparent;
     preferred-width: root.expanded || root.hover-active ? 460px : (root.preview-active ? 338px : root.notch-hidden ? 160px : root.idle-shell-width);
-    preferred-height: root.expanded || root.hover-active ? (root.selected-tab == 3 ? 260px : 220px) : (root.preview-active ? 78px : root.notch-hidden ? 14px : 49px);
+    preferred-height: root.expanded || root.hover-active ? (root.selected-tab == 0 ? 300px : root.selected-tab == 1 ? 270px : root.selected-tab == 3 ? 260px : 220px) : (root.preview-active ? 78px : root.notch-hidden ? 14px : 49px);
 
     in property <bool> preview-active;
     in property <string> preview-source;
@@ -113,7 +113,7 @@ export component NotchWindow inherits Window {
     in property <bool> volume-available;
     in property <bool> brightness-available;
     in-out property <float> volume-fraction: 0.5;
-    in property <bool> volume-muted: false;
+    in-out property <bool> volume-muted: false;
     in-out property <int> brightness-percent: 50;
     in property <int> cpu-percent: 0;
     in property <int> ram-percent: 0;
@@ -140,6 +140,8 @@ export component NotchWindow inherits Window {
     callback media-select-source(string);
     callback request-notification-access();
     callback open-action-center();
+    callback open-quick-settings();
+    callback open-projection-picker();
     callback clear-notifications();
     callback remove-notification(int);
     callback open-notification-app(string);
@@ -316,6 +318,11 @@ export component NotchWindow inherits Window {
             clicked => { root.focus-requested(); }
             scroll-event(event) => {
                 if (!(root.expanded || root.hover-active)) {
+                    return reject;
+                }
+                // Only the header uses the wheel to switch tabs. Panel content
+                // owns its wheel events (levels, notifications and lists).
+                if (root.panel-content-visible && self.mouse-y > 48px) {
                     return reject;
                 }
                 if (abs(event.delta-y) < 2px && abs(event.delta-x) < 2px) {
@@ -813,7 +820,7 @@ export component NotchWindow inherits Window {
                     volume-available: root.volume-available;
                     brightness-available: root.brightness-available;
                     volume-fraction <=> root.volume-fraction;
-                    volume-muted: root.volume-muted;
+                    volume-muted <=> root.volume-muted;
                     brightness-percent <=> root.brightness-percent;
                     cpu-percent: root.cpu-percent;
                     ram-percent: root.ram-percent;
@@ -826,6 +833,8 @@ export component NotchWindow inherits Window {
                     toggle-bt-device(address) => { root.toggle-bt-device(address); }
                     set-volume(value) => { root.set-volume(value); }
                     set-brightness(value) => { root.set-brightness(value); }
+                    open-quick-settings => { root.open-quick-settings(); }
+                    open-projection-picker => { root.open-projection-picker(); }
                 }
 
                 if root.selected-tab == 2: MediaWidget {

@@ -1,4 +1,5 @@
-import { ScrollView, Slider } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
+import { LevelControl } from "../components/level_control.slint";
 import { EthraTheme } from "../theme/tokens.slint";
 import { DockQuickIcon } from "dock-quick-icons.slint";
 
@@ -203,39 +204,15 @@ component SettingLevel inherits Rectangle {
     in property <string> label;
     in property <int> level;
     in property <image> icon;
+    in property <color> accent: EthraTheme.accent;
     callback change(int);
-
-    changed level => { slider.value = Math.max(0, root.level); }
-    height: 47px;
-    background: #131313;
-    border-radius: 9px;
-    border-width: 1px;
-    border-color: #ffffff0d;
-    VerticalLayout {
-        alignment: center;
-        padding-left: 9px;
-        padding-right: 9px;
-        HorizontalLayout {
-            height: 17px;
-            spacing: 6px;
-            Image { width: 14px; height: 14px; source: root.icon; colorize: #ffffffcc; }
-            Text { text: root.label; color: #ffffffdc; horizontal-stretch: 1; font-size: 11px; }
-            Text {
-                text: root.level >= 0 ? Math.round(slider.value) + "%" : "Unavailable";
-                color: #ffffffa8;
-                font-size: 10px;
-            }
-        }
-        slider := Slider {
-            height: 19px;
-            minimum: 0;
-            maximum: 100;
-            step: 1;
-            value: Math.max(0, root.level);
-            enabled: root.level >= 0;
-            accessible-label: root.label;
-            changed(value) => { root.change(Math.round(value)); }
-        }
+    height: 46px;
+    LevelControl {
+        width: parent.width; height: parent.height;
+        label: root.label; icon: root.icon; accent: root.accent;
+        available: root.level >= 0;
+        percent: Math.max(0, root.level);
+        set-level(value) => { root.change(value); }
     }
 }
 
@@ -306,7 +283,7 @@ export component DockQuickPanelWindow inherits Window {
     out property <length> panel-height: root.tab <= 1
         ? min(486px, 177px + max(1, root.rows.length) * 45px
             + (root.selected-id != "" ? 33px : 0px) + (root.status-message != "" ? 36px : 0px))
-        : root.tab == 2 ? min(428px, (root.battery-percent < 0 ? 216px : 248px) + max(1, root.rows.length) * 41px) : root.tab == 3 ? 358px : root.tab == 5 ? min(430px, 141px
+        : root.tab == 2 ? min(428px, (root.battery-percent < 0 ? 216px : 248px) + max(1, root.rows.length) * 41px) : root.tab == 3 ? 392px : root.tab == 5 ? min(430px, 141px
             + (root.tray-apps.length == 0 ? 30px : root.tray-grid-height + 23px)
             + (root.tray-apps.length > 0 && root.tray-message != "" ? 36px : 0px)
             + (root.status-message != "" ? 36px : 0px)) : root.tab == 6 ? min(520px, 165px + max(1, root.start-folders.length) * 41px + 82px + (root.start-reboot-required ? 41px : 0px) + (root.status-message != "" ? 36px : 0px)) : 498px;
@@ -772,9 +749,23 @@ export component DockQuickPanelWindow inherits Window {
                         }
                         SettingLevel {
                             label: "Brightness";
+                            accent: #fbbf24;
                             level: root.brightness;
                             icon: @image-url("../assets/icons/sun.svg");
                             change(value) => { root.change-brightness(value); }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            RowCard {
+                                item: { title: "Quick Settings", detail: "Win+A", actionable: true };
+                                icon: @image-url("../assets/icons/windows-quick.svg");
+                                activate => { root.action("windows-quick-settings"); }
+                            }
+                            RowCard {
+                                item: { title: "Project display", detail: "Win+P", actionable: true };
+                                icon: @image-url("../assets/icons/project-display.svg");
+                                activate => { root.action("project-display"); }
+                            }
                         }
                         HorizontalLayout {
                             spacing: 6px;

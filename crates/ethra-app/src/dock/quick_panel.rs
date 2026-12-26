@@ -126,6 +126,7 @@ struct Placement {
     width: f32,
     height: f32,
     attach_top: bool,
+    tray_anchor: Option<i32>,
 }
 
 struct Morph {
@@ -566,11 +567,16 @@ impl QuickPanel {
             width: self.window.get_panel_width(),
             height: self.window.get_panel_height(),
             attach_top: self.window.get_tab() == START_TAB,
+            tray_anchor: (self.window.get_tab() == TRAY_TAB).then(|| {
+                let scale = dock.window().scale_factor();
+                dock.get_system_tab_centers().row_data(TRAY_TAB as usize)
+                    .map_or(rail.bottom, |y| rail.top + (y * scale).round() as i32)
+            }),
         };
         let mut force = self.placement.is_none();
         if self.placement != Some(placement) {
             self.placement = Some(placement);
-            let monitor = if placement.attach_top { monitor_for_rail(rail) } else { get_target_monitor_rect(Some("primary")) };
+            let monitor = monitor_for_rail(rail);
             let target = panel_bounds(placement, monitor.clone());
             if self
                 .bounds
@@ -586,6 +592,15 @@ impl QuickPanel {
                     from.right = target.left + width;
                     from.top = target.top;
                     from.bottom = target.top + height;
+                }
+                // A switch to the tray must move the native window immediately
+                // to the chevron's monitor, then animate subsequent height changes.
+                if placement.tray_anchor.is_some() {
+                    let height = (from.bottom - from.top).clamp(1, monitor.height.max(1));
+                    let center = placement.tray_anchor.unwrap();
+                    from.top = (center - height / 2).clamp(monitor.y, monitor.y + monitor.height.max(1) - height);
+                    from.bottom = from.top + height;
+                    force = true;
                 }
                 self.bounds = Some(BoundsMotion::new(from, target, now));
             }
@@ -1162,6 +1177,18 @@ impl QuickPanel {
                 }
                 return;
             }
+            "windows-quick-settings" | "project-display" => {
+                let result = if action == "windows-quick-settings" {
+                    ethra_win32::notifications::open_quick_settings()
+                } else {
+                    ethra_win32::notifications::open_projection_picker()
+                };
+                match result {
+                    Ok(()) => self.close(dock),
+                    Err(error) => self.report_error(error),
+                }
+                return;
+            }
             "today" => {
                 self.today = local_calendar_date();
                 self.calendar = self.today;
@@ -1364,6 +1391,8 @@ fn panel_bounds(placement: Placement, monitor: ScreenRect) -> RECT {
         ((placement.height * placement.scale).round() as i32).clamp(1, monitor.height.max(1));
     let top = if placement.attach_top {
         monitor.y
+    } else if let Some(anchor) = placement.tray_anchor {
+        (anchor - height / 2).clamp(monitor.y, monitor_bottom - height)
     } else {
         placement.rail.bottom.clamp(monitor.y + height, monitor_bottom) - height
     };
@@ -1469,18 +1498,32 @@ mod tests {
         let rail = RECT { left: 0, top: 22, right: 48, bottom: 800 };
         let monitor = ScreenRect { x: 0, y: 0, width: 1000, height: 800 };
         let bounds = panel_bounds(Placement {
-            rail, scale: 1.5, width: 280.0, height: 345.0, attach_top: true
+            rail, scale: 1.5, width: 280.0, height: 345.0, attach_top: true, tray_anchor: None
         }, monitor);
         assert_eq!(bounds, RECT { left: 48, right: 468, top: 0, bottom: 518 });
         let rail = RECT { left: -1600, top: -830, right: -1528, bottom: -24 };
         let monitor = ScreenRect { x: -1600, y: -900, width: 1600, height: 876 };
         let clamped = panel_bounds(Placement {
-            rail, scale: 2.0, width: 280.0, height: 520.0, attach_top: true
+            rail, scale: 2.0, width: 280.0, height: 520.0, attach_top: true, tray_anchor: None
         }, monitor);
         assert_eq!(clamped, RECT { left: -1528, right: -968, top: -900, bottom: -24 });
         assert!(body_contains(clamped, 2.0, 1.0, 50.0, true, POINT { x: -1400, y: -900 }));
         assert!(!body_contains(clamped, 2.0, 1.0, 50.0, false, POINT { x: -1400, y: -900 }));
         assert!(!body_contains(clamped, 2.0, 1.0, 50.0, true, POINT { x: -1400, y: -30 }));
+    }
+
+    #[test]
+    fn tray_bounds_align_to_chevron_and_clamp_at_monitor_edges() {
+        let rail = RECT { left: -1600, top: -900, right: -1528, bottom: -24 };
+        let monitor = ScreenRect { x: -1600, y: -900, width: 1600, height: 876 };
+        let placement = Placement { rail, scale: 1.5, width: 280.0, height: 200.0,
+            attach_top: false, tray_anchor: Some(-400) };
+        let bounds = panel_bounds(placement, monitor.clone());
+        assert_eq!(bounds.top, -550);
+        assert_eq!(bounds.bottom, -250);
+        let near_bottom = panel_bounds(Placement { tray_anchor: Some(-50), ..placement }, monitor);
+        assert_eq!(near_bottom.bottom, -24);
+        assert!(near_bottom.top <= -50 && near_bottom.bottom >= -50);
     }
 
     #[test]
@@ -1582,6 +1625,7 @@ mod tests {
                 width: 338.0,
                 height: 384.0,
                 attach_top: false,
+                tray_anchor: None,
             },
             monitor,
         );
@@ -1617,6 +1661,7 @@ mod tests {
                 width: 338.0,
                 height: 456.0,
                 attach_top: false,
+                tray_anchor: None,
             },
             monitor,
         );

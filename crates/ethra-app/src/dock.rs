@@ -673,9 +673,30 @@ pub fn run(managed: bool) -> Result<(), Box<dyn Error>> {
                 rejected_width = None;
                 requested
             };
-            let work_left = get_target_monitor_rect(Some("primary")).x + width;
+            let monitor = get_target_monitor_rect(Some("primary"));
+            let monitor_rect = RECT { left: monitor.x, top: monitor.y,
+                right: monitor.x + monitor.width, bottom: monitor.y + monitor.height };
+            if startup_owners.borrow().taskbar.is_some() && get_monitor_count() != 1 {
+                fail_if_owned("Display layout changed; restoring Windows taskbar".into());
+                return;
+            }
+            // Explorer may show the bottom taskbar again after an AppBar
+            // re-layout. Do not interfere with a temporary native tray menu.
+            if startup_owners.borrow().taskbar.is_some() {
+                let Some(_tray) = tray_host.prepare_takeover() else {
+                    // The worker may temporarily expose the native tray and
+                    // its original work area. Do not race that interaction.
+                    return;
+                };
+                let hidden = startup_owners.borrow().taskbar.as_ref()
+                    .map_or(Ok(()), TaskbarLease::ensure_hidden);
+                if let Err(error) = hidden {
+                    fail_if_owned(format!("Taskbar hide could not be maintained: {error}"));
+                    return;
+                }
+            }
             let work_area_matches = || startup_owners.borrow().taskbar.as_ref()
-                .is_none_or(|lease| lease.work_area_left().ok() == Some(work_left));
+                .is_none_or(|lease| lease.work_area_matches(monitor_rect, width).unwrap_or(false));
             if !takeover_pending && applied_width == width && stable_ticks >= 3 {
                 if work_area_matches() {
                     return;
@@ -768,7 +789,7 @@ pub fn run(managed: bool) -> Result<(), Box<dyn Error>> {
             }
             if !work_area_matches() {
                 if let Some(lease) = startup_owners.borrow().taskbar.as_ref() {
-                    if let Err(error) = lease.set_work_area_left(work_left) {
+                    if let Err(error) = lease.set_dock_work_area(monitor_rect, width) {
                         eprintln!("Dock work area update failed: {error}");
                     }
                 }
